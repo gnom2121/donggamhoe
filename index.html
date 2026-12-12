@@ -117,6 +117,9 @@ body.v5 .unit{display:inline}
 .day h3 small{font-weight:400;color:var(--mute);font-size:14px;margin-left:6px}
 .day details{border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
 .day .hb.sum{padding-bottom:8px}
+.sync{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 10px;font-size:14px;color:var(--mute)}
+.sync button{min-height:36px;font-size:14px;flex:none}
+.sync .bad{color:var(--up)}
 </style>
 </head>
 <body class="v5">
@@ -134,7 +137,7 @@ body.v5 .unit{display:inline}
   </table>
   <p id="fn" role="status"></p>
   <div class="btns"><button id="save" class="primary" type="button" disabled>기록 저장</button><button id="reset" type="button">새 게임</button></div>
-  <section class="hist" id="hist"><h2>지난 정산 기록 <span class="unit">천원</span></h2><div id="hl"></div></section>
+  <section class="hist" id="hist"><h2>지난 정산 기록 <span class="unit">천원</span></h2><div class="sync" id="sync" hidden><span id="syncst"></span><button id="syncbtn" type="button"></button></div><div id="hl"></div></section>
 </div></main>
 
 <div class="modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgt">
@@ -145,6 +148,11 @@ body.v5 .unit{display:inline}
   <div class="box"><h3 id="edt">명단 편집</h3><div id="el"></div>
     <button id="add" type="button" style="width:100%;border-style:dashed;margin-top:4px">+ 참가자 추가</button>
     <div class="btns"><span></span><button id="edone" class="primary" type="button">완료</button></div></div>
+</div>
+<div class="modal" id="pw" hidden role="dialog" aria-modal="true" aria-labelledby="pwt">
+  <div class="box"><h3 id="pwt">모임 비밀번호</h3><p class="muted">공유 기록을 보고 저장하려면 모임 비밀번호를 입력하세요. 이 휴대폰에 기억됩니다.</p>
+    <div class="er"><input type="password" id="pwin" autocomplete="off" aria-label="모임 비밀번호"></div>
+    <div class="btns"><button id="pwno" type="button">취소</button><button id="pwok" class="primary" type="button">연결</button></div></div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -207,6 +215,47 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const U=()=>1000;
 const fu=n=>fmt(n/U());
 const sg=n=>(n>0?'+':n<0?'−':'')+fu(Math.abs(n));
+const SYNC_URL='https://script.google.com/macros/s/AKfycbzVt-1UNqwy2aJGmIj1CkDY4h8lfXRpdzvckLiLdZ1u3DUxzbVVNTw6yitQ0Yz_FvAIaA/exec';
+function fromRows(rows){
+  const by={};for(const r of rows)(by[r.id]??={id:r.id,c:r.c||r.t,t:r.t||r.c,rows:[]}).rows.push(r);
+  return Object.values(by).map(g=>{
+    const res=calc(g.rows.map((r,i)=>({id:'r'+i,name:r.name,b:r.b,f:r.f})));
+    return{id:g.id,c:g.c,t:g.t,s:1,rows:res.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:res.notes,out:res.out,inn:res.inn,mis:g.rows.reduce((a,r)=>a+r.f-r.b,0)};
+  });
+}
+function syncUI(msg,btn,bad){
+  if(!SYNC_URL)return;
+  $('sync').hidden=false;$('syncst').textContent=msg;$('syncst').className=bad?'bad':'';
+  $('syncbtn').textContent=btn;
+}
+let syncing=false,again=false;
+async function sync(){
+  if(!SYNC_URL)return;
+  if(!S.key){syncUI('공유 기록 미연결 · 이 휴대폰에만 저장','비밀번호 입력');return;}
+  if(syncing){again=true;return;}
+  syncing=true;syncUI('공유 기록 불러오는 중…','새로고침');
+  const pend=S.hist.filter(h=>!h.s),sentT=new Map(pend.map(h=>[h.id,h.t])),del=[...(S.del||[])];
+  try{
+    const body={key:S.key,save:pend.map(h=>({id:h.id,c:c0(h),t:h.t,rows:h.rows.map(({name,b,f,p,amt,take,net})=>({name,b,f,p,amt,take,net}))})),del};
+    const res=await fetch(SYNC_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(r=>r.json());
+    if(!res.ok){
+      if(res.err==='pass'){S.key='';save();syncUI('비밀번호가 맞지 않습니다','비밀번호 입력',1);}
+      else syncUI('공유 기록 오류 · 이 휴대폰에만 저장','다시 시도',1);
+    }else{
+      S.del=(S.del||[]).filter(id=>!del.includes(id));
+      const keep=S.hist.filter(h=>!h.s&&(!sentT.has(h.id)||h.t>sentT.get(h.id)));
+      const kid=new Set(keep.map(h=>h.id));
+      S.hist=fromRows(res.rows).filter(h=>!S.del.includes(h.id)&&!kid.has(h.id)).concat(keep);
+      if(S.cur&&!S.hist.some(h=>h.id===S.cur)){S.cur=null;S.dirty=false;}
+      S.synced=Date.now();save();renderHist();update();
+      syncUI('공유 기록 연결됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 갱신','새로고침');
+    }
+  }catch(e){
+    syncUI('인터넷 연결 안 됨 · 다음에 자동 전송','다시 시도',1);
+  }finally{
+    syncing=false;if(again){again=false;sync();}
+  }
+}
 function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2000);}
 const dayKey=t=>{const x=new Date(t-6*36e5);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
 const dayLabel=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});};
@@ -324,10 +373,11 @@ function stamp(t){return new Date(t).toLocaleString('ko-KR',{month:'numeric',day
 function store(){
   if(!last)return;
   const old=S.cur&&S.hist.find(h=>h.id===S.cur);
-  const entry={id:S.cur||('h'+Date.now()),t:Date.now(),c:old?c0(old):Date.now(),rows:last.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:last.notes,out:last.out,inn:last.inn,mis:last.mis};
+  const entry={id:S.cur||('h'+Date.now()+Math.random().toString(36).slice(2,6)),s:0,t:Date.now(),c:old?c0(old):Date.now(),rows:last.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:last.notes,out:last.out,inn:last.inn,mis:last.mis};
   const i=S.hist.findIndex(h=>h.id===entry.id);
   if(i>=0)S.hist[i]=entry;else S.hist.unshift(entry);
   S.cur=entry.id;S.dirty=false;save();renderHist();update();toast(`${gameNo(entry)}번째 게임을 ${i>=0?'고쳐 ':''}저장했습니다`);
+  sync();
 }
 $('save').onclick=()=>{
   if(!last)return;
@@ -339,7 +389,7 @@ $('dyes').onclick=()=>{$('dlg').hidden=true;const f=ask.fn;ask.fn=null;f&&f();};
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('dlg').hidden)$('dno').click();else if(!$('eds').hidden)$('edone').click();});
 
 function renderHist(){
-  if(!S.hist.length){$('hl').innerHTML='<p class="muted">저장된 정산이 없습니다. 기록 저장을 누르면 이 휴대폰에 남습니다.</p>';return;}
+  if(!S.hist.length){$('hl').innerHTML=`<p class="muted">저장된 정산이 없습니다. 기록 저장을 누르면 ${SYNC_URL&&S.key?'공유 기록에':'이 휴대폰에'} 남습니다.</p>`;return;}
   const by={};for(const h of S.hist)(by[dayKey(c0(h))]??=[]).push(h);
   const tm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
   const nt=x=>x.net??(x.p>0?x.p-x.amt:x.p<0?x.p+x.amt:0);
@@ -370,10 +420,16 @@ function renderHist(){
 $('hl').addEventListener('click',e=>{
   const t=e.target,id=t.dataset?.hdel;if(!id)return;
   if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제';return;}
-  S.hist=S.hist.filter(x=>x.id!==id);if(S.cur===id){S.cur=null;S.dirty=false;}save();renderHist();update();toast('기록을 삭제했습니다');
+  const was=S.hist.find(x=>x.id===id);if(was&&was.s)(S.del??=[]).push(id);S.hist=S.hist.filter(x=>x.id!==id);if(S.cur===id){S.cur=null;S.dirty=false;}save();renderHist();update();toast('기록을 삭제했습니다');sync();
 });
 
-render();renderHist();
+$('syncbtn').onclick=()=>{if(!S.key){$('pwin').value='';$('pw').hidden=false;$('pwin').focus();}else sync();};
+$('pwno').onclick=()=>{$('pw').hidden=true;};
+$('pwok').onclick=()=>{const v=$('pwin').value.trim();if(!v)return;S.key=v;save();$('pw').hidden=true;sync();};
+$('pwin').addEventListener('keydown',e=>{if(e.key==='Enter')$('pwok').click();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync();});
+setInterval(()=>{if(document.visibilityState==='visible')sync();},120000);
+render();renderHist();sync();
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
