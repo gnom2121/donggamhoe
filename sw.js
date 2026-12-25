@@ -1,12 +1,22 @@
-const C='donggam-v3';
+const C='donggam-v4';
 const CORE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));});
+self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET')return;
+  const q=e.request;if(q.method!=='GET')return;
+  const same=new URL(q.url).origin===location.origin;
+  if(q.mode==='navigate'){
+    /* 화면은 새 판 먼저(4초 안에), 안 되면 저장해 둔 판 */
+    e.respondWith(caches.open(C).then(async c=>{
+      const net=fetch(q,{cache:'no-cache'}).then(r=>{if(r&&r.ok)c.put('./',r.clone());return r;}).catch(()=>null);
+      const quick=await Promise.race([net,new Promise(r=>setTimeout(()=>r(null),4000))]);
+      return quick||await c.match('./')||await net||Response.error();
+    }));
+    return;
+  }
   e.respondWith(caches.open(C).then(async c=>{
-    const hit=await c.match(e.request,{ignoreSearch:true});
-    const net=fetch(e.request).then(r=>{if(r&&(r.ok||r.type==='opaque'))c.put(e.request,r.clone());return r;}).catch(()=>hit);
+    const hit=await c.match(q,{ignoreSearch:same});
+    const net=fetch(q).then(r=>{if(r&&(r.ok||r.type==='opaque'))c.put(q,r.clone());return r;}).catch(()=>hit);
     return hit||net;
   }));
 });
