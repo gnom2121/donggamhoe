@@ -121,6 +121,30 @@ summary span{font-weight:400;color:var(--ink-sub);margin-left:6px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;white-space:nowrap}
 .toast[hidden]{display:none}
 
+/* 휴대폰에서 숫자가 칸에 다 들어가지 않을 때만 쓰는 모양(아래 fit이 붙인다). f1: 글자와 여백을 조금 줄임, f2: 한 사람을 두 줄로 */
+#t.f1 col.c1{width:14.9%}#t.f1 col.c2,#t.f1 col.c3{width:19.4%}#t.f1 col.c4{width:20.5%}#t.f1 col.c5{width:25.8%}
+#t.f1 th,#t.f1 td,#t.f2 th,#t.f2 td{padding:0 2px}
+#t.f1 td,#t.f1 input,#t.f2 td,#t.f2 input{font-size:16px}
+#t.f1 input{padding:0 4px}
+#t.f1 tfoot td{font-size:15px}
+.hb table.f1 td{font-size:15px}
+.hb table.f1 th:not(:first-child),.hb table.f1 td:not(:first-child){padding-left:6px}
+table.f2 colgroup{display:none}
+table.f2,table.f2 thead,table.f2 tbody,table.f2 tfoot{display:block}
+table.f2 tr{display:grid;grid-template-columns:24% minmax(0,1fr) minmax(0,1fr);gap:0 8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+table.f2 thead tr{border-color:var(--line-strong)}
+table.f2 th,table.f2 td,#t.f2 tfoot td{height:auto!important;min-height:28px;line-height:28px;border:0}
+table.f2 tr>:first-child{grid-row:1/3}
+table.f2 th br{display:none}
+#t.f2 tfoot tr{border:0}
+#t.f2 tr{grid-template-columns:20% minmax(0,1fr) minmax(0,1fr)}
+#t.f2 th,#t.f2 td{padding:0 6px;border:0}
+#t.f2 tr>:first-child{padding:0 0 0 2px}
+#t.f2 td.b,#t.f2 td.f{padding:0 2px}
+#t.f2 input{display:block;padding:0 4px}
+#t.f2 #st{grid-column:2/4}
+#t.f2 .empty td{grid-column:1/-1}
+
 /* PC 화면: 폭 701px부터. 흰 바탕, 둥글기 8px, 테두리 단추 40px. 위쪽 규칙은 모두 휴대폰용 */
 @media (min-width:701px){
 html,body{background:var(--surface)}
@@ -414,6 +438,7 @@ function update(){
   $('save').textContent=!S.cur?'기록 저장':S.dirty?'수정 저장':'저장됨';
   const g=curGame();
   $('gno').textContent=`${dayLabel(g.k)} · ${g.n}번째 게임`+(S.cur?(S.dirty?' · 수정 중':' · 저장됨'):'');
+  fit($('t'));
 }
 
 $('chips').addEventListener('click',e=>{
@@ -456,6 +481,28 @@ $('reset').onclick=()=>{
   else newGame();
 };
 $('toHist').onclick=()=>$('hist').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+
+/* 숫자가 칸에 다 들어가는지 재서, 모자라면 표에 f1, 그래도 모자라면 f2를 붙인다. PC는 칸이 넓어 쓰지 않는다 */
+const pcw=matchMedia('(min-width:701px)'),rng=document.createRange(),probe=document.createElement('span');
+probe.style.cssText='position:absolute;visibility:hidden;white-space:pre;font-variant-numeric:tabular-nums';probe.setAttribute('aria-hidden','true');document.body.append(probe);
+function over(t){
+  const box=t.closest('.hb');if(box)return box.scrollWidth>box.clientWidth+1;
+  for(const c of t.querySelectorAll('td:not(:first-child)')){
+    const i=c.querySelector('input'),e=i||c,s=getComputedStyle(e);let need;
+    if(i){probe.style.fontSize=s.fontSize;probe.style.fontWeight=s.fontWeight;probe.textContent=i.value;need=probe.getBoundingClientRect().width;}
+    else{rng.selectNodeContents(c);need=rng.getBoundingClientRect().width;}
+    if(need>e.getBoundingClientRect().width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)+.5)return true;
+  }
+  return false;
+}
+function fit(t){
+  t.classList.remove('f1','f2');if(pcw.matches||!t.offsetWidth)return;
+  if(over(t)){t.classList.add('f1');if(over(t))t.classList.replace('f1','f2');}
+}
+const fitHist=()=>$('hl').querySelectorAll('table').forEach(fit);
+const fitAll=()=>{fit($('t'));fitHist();};
+$('hl').addEventListener('toggle',e=>e.target.querySelectorAll?.('table').forEach(fit),true);
+addEventListener('resize',fitAll);document.fonts?.ready.then(fitAll);
 
 /* 글자판이 올라오면 그 높이만큼 창을 올린다. 손가락으로 화면을 키운 때는 건드리지 않는다 */
 const vv=window.visualViewport;
@@ -541,6 +588,7 @@ function renderHist(){
     </tbody></table><div class="act"><button type="button" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`).join('')}
     </div>`;
   }).join('');
+  fitHist();
 }
 $('hl').addEventListener('click',e=>{
   const t=e.target,id=t.dataset?.hdel;if(!id)return;
