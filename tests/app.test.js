@@ -1,0 +1,152 @@
+// 동감회 회귀 시험. 실행: node tests/app.test.js  (Playwright와 Chromium이 있어야 함)
+// 공유 기록 서버는 흉내만 낸다. 진짜 서버를 비롯한 바깥 통신은 모두 막으므로 모임 기록을 건드리지 않는다.
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert');
+const root=path.join(__dirname,'..'),file=process.argv[2]||path.join(root,'index.html'),swFile=process.argv[3]||path.join(root,'sw.js');
+const html=fs.readFileSync(file,'utf8'),KEY='cg-settle-v1',tests=[];
+const test=(name,fn)=>tests.push([name,fn]);
+let browser;
+
+async function ctx({srv,store,...o}={}){
+  const c=await browser.newContext({viewport:{width:390,height:844},locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce',...o});
+  await c.route('**/*',async r=>{
+    const q=r.request();
+    if(q.url()==='https://app.test/')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
+    if(srv&&q.url().startsWith('https://script.google.com/')){
+      const x=await srv(JSON.parse(q.postData()));
+      return x?r.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(x)}):r.abort();
+    }
+    return r.abort();
+  });
+  if(store)await c.addInitScript(([k,v])=>{localStorage.getItem(k)||localStorage.setItem(k,v);},[KEY,JSON.stringify(store)]);
+  return c;
+}
+async function open(c){const p=await c.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto('https://app.test/');return p;}
+const state=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),KEY);
+async function play(p,f=['150','100','50']){
+  for(let i=0;i<f.length;i++){const c=p.locator('.chip:not(.ed)').nth(i);if(await c.getAttribute('aria-pressed')!=='true')await c.click();}
+  for(let i=0;i<f.length;i++)await p.locator('input[id^="f-"]').nth(i).fill(f[i]);
+}
+async function login(p,key='x'){await p.click('#syncbtn');await p.fill('#pwin',key);await p.click('#pwok');await p.waitForFunction(()=>!/불러오는/.test(document.querySelector('#syncst').textContent));}
+const rowsOf=h=>h.rows.map(r=>({id:h.id,c:h.c,t:h.t,name:r.name,b:r.b,f:r.f}));
+const game=(id,c,names)=>({id,s:0,t:c,c,rows:names.map(name=>({name,b:1e5,f:1e5,p:0,amt:0,take:1e5,net:0})),notes:[]});
+
+test('정산: 무작위 5만 판에서 낸 돈과 받은 돈, 총액 합계가 맞는다',async()=>{
+  const calc=new Function(html.match(/<script id="calc">([\s\S]*?)<\/script>/)[1]+';return calc')();
+  let s=7;const rnd=n=>(s=(s*1103515245+12345)&0x7fffffff)%n;
+  for(let i=0;i<50000;i++){
+    const ps=Array.from({length:3+rnd(8)},(_,j)=>({id:'p'+j,name:'n'+j,b:(1+rnd(300))*1000,f:rnd(600)*1000}));
+    let d=ps.reduce((a,p)=>a+p.b-p.f,0);for(const p of ps){const f=Math.max(0,p.f+d);d-=f-p.f;p.f=f;}
+    const r=calc(ps),sum=(a,k)=>a.reduce((x,y)=>x+y[k],0),why=JSON.stringify(ps);
+    if(r.rows.some(x=>x.p))assert.equal(r.out,r.inn,why);
+    assert.equal(sum(r.rows,'take'),sum(ps,'b'),why);
+    for(const x of r.rows)assert(x.amt%1000===0&&x.amt>=Math.abs(x.p)*.7-1e-6,why);
+  }
+});
+test('저장하고 다시 열어도 기록이 그대로다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);await p.click('#save');const a=await state(p);await p.reload();const b=await state(p);
+  assert.equal(a.hist.length,1);assert.deepEqual(b.hist,a.hist);assert.equal(await p.locator('details').count(),1);assert.deepEqual(p.errs,[]);
+});
+test('창을 두 개 열어도 서로의 기록을 덮어쓰지 않는다',async()=>{
+  const c=await ctx(),a=await open(c),b=await open(c);await play(a);await a.click('#save');
+  await b.waitForSelector('details');await b.locator('.chip:not(.ed)').nth(5).click();
+  assert.equal((await state(b)).hist.length,1);assert.equal((await state(b)).players.filter(p=>p.on).length,4);
+});
+test('저장 공간이 차면 저장했다고 하지 않는다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);
+  await p.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError');};});
+  await p.click('#save');assert.match(await p.textContent('#toast'),/못했어요/);
+});
+for(const [n,res] of [['답에 기록 목록이 없으면',{ok:true}],['보낸 게임이 답에 없으면',{ok:true,rows:[]}],['답이 오지 않으면',null],['서버가 오류를 알리면',{ok:false,err:'lock'}]])
+  test('공유 기록: '+n+' 이 기기의 기록을 지우지 않는다',async()=>{
+    const c=await ctx({srv:()=>res}),p=await open(c);await play(p);await p.click('#save');await login(p);
+    const s=await state(p);assert.equal(s.hist.length,1);assert.equal(s.hist[0].s,0);assert.equal(await p.getAttribute('#syncst','class'),'bad');
+  });
+test('공유 기록: 못 보낸 게임은 다음에 보내고, 다른 사람 기록과 합친다',async()=>{
+  let db=rowsOf(game('other',Date.now()-864e5,['가','나','다'])),down=true;
+  const c=await ctx({srv:b=>{if(!down)for(const h of b.save)db.push(...rowsOf(h));return{ok:true,rows:db};}}),p=await open(c);
+  await play(p);await p.click('#save');await login(p);assert.equal((await state(p)).hist.length,2);
+  down=false;await p.click('#syncbtn');await p.waitForFunction(()=>/연결됨/.test(document.querySelector('#syncst').textContent));
+  const s=await state(p);assert.equal(s.hist.length,2);assert(s.hist.every(h=>h.s===1));assert.equal(new Set(db.map(r=>r.id)).size,2);
+});
+test('공유 기록: 남이 지운 게임은 내가 고쳤더라도 되살리지 않는다',async()=>{
+  let db=[];const c=await ctx({srv:b=>{for(const h of b.save)if(!db.gone)db.push(...rowsOf(h));return{ok:true,rows:db};}}),p=await open(c);
+  await play(p);await p.click('#save');await login(p);assert.equal((await state(p)).hist[0].s,1);
+  db=[];db.gone=true;await p.locator('input[id^="f-"]').nth(0).fill('140');await p.locator('input[id^="f-"]').nth(1).fill('110');await p.click('#save');
+  await p.waitForFunction(()=>!document.querySelector('details'));assert.equal((await state(p)).hist.length,0);
+});
+test('비밀번호가 틀리면 기록은 두고 비밀번호만 다시 묻는다',async()=>{
+  const c=await ctx({srv:()=>({ok:false,err:'pass'})}),p=await open(c);await play(p);await p.click('#save');await login(p);
+  const s=await state(p);assert.equal(s.hist.length,1);assert.equal(s.key,'');assert.match(await p.textContent('#syncst'),/비밀번호가 맞지/);
+});
+test('금액: 가운데를 고쳐도 커서가 제자리이고, 여섯 자리를 넘으면 잘라 넣지 않는다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);const i=p.locator('input[id^="b-"]').nth(0);
+  await i.fill('1234');await i.evaluate(e=>e.setSelectionRange(3,3));await p.keyboard.type('56');assert.equal(await i.inputValue(),'125,634');
+  await i.fill('1000000');assert.equal(await i.inputValue(),'125,634');
+});
+test('명단: 같은 이름 둘은 막고, 특별한 이름도 기록이 깨지지 않는다',async()=>{
+  const c=await ctx(),p=await open(c),add=async n=>{await p.click('#add');await p.keyboard.type(n);};
+  await p.click('#edopen');await add('홍길동');await add('홍길동');await p.click('#edone');
+  assert(await p.isVisible('#eds'));assert.match(await p.textContent('#toast'),/같은 이름/);
+  await p.keyboard.press('Control+A');await p.keyboard.type('constructor');await p.click('#edone');assert(!await p.isVisible('#eds'));
+  await play(p,['150','100','50']);const F=p.locator('input[id^="f-"]');for(let i=0;i<await F.count();i++)await F.nth(i).fill('100');
+  await p.click('#save');await p.click('#edopen');
+  await p.evaluate(()=>[...document.querySelectorAll('.er')].find(e=>e.querySelector('input').value==='constructor').querySelector('button').click());
+  await p.click('#edone');await p.reload();assert.deepEqual(p.errs,[]);assert.equal(await p.locator('details').count(),1);
+});
+test('이름이 빈 채 꺼졌던 기록도 열린다',async()=>{
+  const c=await ctx({store:{players:[{id:'a',on:true,b:'100000',f:''},{id:'b',name:' ',on:true,b:'100000',f:''}],hist:[],cur:null,dirty:false}}),p=await open(c);
+  assert.deepEqual(p.errs,[]);assert.equal(await p.locator('.chip:not(.ed)').first().textContent(),'이름 없음');
+});
+test('창이 떠 있는 동안 뒤 화면은 눌리지 않고, 닫으면 누르던 단추로 돌아온다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p,['150','100','60']);
+  for(const [btn,box] of [['save','#dlg'],['edopen','#eds'],['syncbtn','#pw']]){
+    await p.click('#'+btn);
+    for(let i=0;i<4;i++){await p.keyboard.press('Tab');assert(await p.evaluate(b=>document.activeElement===document.body||!!document.activeElement.closest(b),box),btn);}
+    await p.keyboard.press('Escape');assert(!await p.isVisible(box));assert.equal(await p.evaluate(()=>document.activeElement.id),btn);
+  }
+});
+test('「정말 삭제」는 5초 뒤 풀리고, 두 번 눌러야 지워진다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);await p.click('#save');await p.click('summary');const d=p.locator('[data-hdel]');
+  await d.click();assert.equal(await d.textContent(),'정말 삭제');await p.waitForTimeout(5300);assert.equal(await d.textContent(),'이 게임 삭제');
+  await d.click();assert.equal((await state(p)).hist.length,1);await d.click();assert.equal((await state(p)).hist.length,0);
+});
+test('지난해 기록에는 연도가 붙고, 기기를 휴대폰이라고 하지 않는다',async()=>{
+  const y=new Date().getFullYear()-1,c=await ctx({viewport:{width:1440,height:900},store:{players:[],hist:[game('a',Date.UTC(y,5,15,12),['가','나','다'])],cur:null,dirty:false}}),p=await open(c);
+  assert.match(await p.locator('.day:not(.all) h3').innerText(),new RegExp(y+'년 6월 15일 \\(.\\)'));assert(!/이 휴대폰/.test(await p.evaluate(()=>document.body.textContent.replace(/<script[\s\S]*/,''))));
+});
+test('좁은 화면에서 누적 금액이 오른쪽 끝에 맞고, 큰 금액을 치는 동안 칸이 크게 움직이지 않는다',async()=>{
+  const c=await ctx({viewport:{width:360,height:700},isMobile:true,hasTouch:true,store:{players:Array.from({length:7},(_,i)=>({id:'p'+i,name:'사람'+i,on:true,b:'100000',f:'100000'})),hist:[game('a',Date.now()-36e5,['가나다라마바사아자차카타'])],cur:null,dirty:false}}),p=await open(c);
+  assert(await p.evaluate(()=>{const t=document.querySelector('.day.all table'),r=document.createRange();r.selectNodeContents(t.querySelector('tbody td:last-child'));return Math.abs(t.getBoundingClientRect().right-r.getBoundingClientRect().right)<3;}));
+  const F=p.locator('input[id^="f-"]').nth(6);await F.click();const top=()=>F.evaluate(e=>e.getBoundingClientRect().top),y=await top();
+  await p.keyboard.type('100000');assert(Math.abs(await top()-y)<=16,`움직임 ${await top()-y}px`); // 맨 위에서는 화면을 더 올릴 수 없어 표가 좁아진 만큼(12px 안팎)은 남는다
+});
+test('작은 휴대폰에서 접힌 게임을 펼치면 큰 금액도 화면 안에 들어간다',async()=>{
+  const h=game('a',Date.now()-36e5,['가나다','라마바','사아자']);for(const r of h.rows)Object.assign(r,{b:1e8,f:2e8,p:1e8,amt:7e7,take:13e7,net:3e7});
+  const c=await ctx({viewport:{width:320,height:640},isMobile:true,hasTouch:true,store:{players:[],hist:[h],cur:null,dirty:false}}),p=await open(c);
+  await p.click('summary');await p.waitForFunction(()=>{const b=document.querySelector('details .hb');return b.querySelector('table').className&&b.scrollWidth<=b.clientWidth;},null,{timeout:3000});
+});
+test('서비스 워커: 인터넷이 끊겨도 앱이 열리고, 다른 앱의 보관함은 두고, 옛 보관함은 지운다',async()=>{
+  let down=false;const type={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png'};
+  const s=http.createServer((q,r)=>{
+    if(down)return q.socket.destroy();
+    if(q.url==='/other/'){r.setHeader('content-type','text/html');return r.end('x');}
+    const u=q.url.replace('/app/','')||'index.html',f=u==='index.html'?file:u==='sw.js'?swFile:path.join(root,path.basename(u));
+    if(!fs.existsSync(f)){r.statusCode=404;return r.end();}
+    r.setHeader('content-type',type[path.extname(f)]||'application/manifest+json');r.end(fs.readFileSync(f));
+  }).listen(0),o='http://localhost:'+s.address().port;
+  try{
+    const c=await browser.newContext(),p=await c.newPage();
+    await p.goto(o+'/other/');await p.evaluate(async()=>{await caches.open('other-app');await caches.open('donggam-v1');});
+    await p.goto(o+'/app/');await p.evaluate(async()=>{const r=await navigator.serviceWorker.ready;while(r.active.state!=='activated')await new Promise(f=>setTimeout(f,50));});
+    const ks=await p.evaluate(()=>caches.keys());assert(ks.includes('other-app')&&!ks.includes('donggam-v1'),ks.join());
+    await p.goto(o+'/app/icon-192.png');await p.waitForTimeout(200);down=true;
+    const r=await p.goto(o+'/app/');assert.match(r.headers()['content-type'],/html/);assert(await p.locator('#save').count());
+  }finally{s.closeAllConnections();s.close();}
+});
+
+(async()=>{
+  browser=await chromium.launch();let bad=0;
+  const run=async([name,fn])=>{try{await Promise.race([fn(),new Promise((_,f)=>setTimeout(()=>f(new Error('30초 안에 끝나지 않음')),30000).unref())]);console.log('통과  '+name);}catch(e){bad++;console.log('실패  '+name+'\n      '+String(e.message).split('\n').slice(0,3).join(' ').slice(0,200));}};
+  for(let i=0;i<tests.length;i+=5)await Promise.all(tests.slice(i,i+5).map(run));
+  await browser.close();console.log(`${tests.length}건 중 ${tests.length-bad}건 통과`);process.exit(bad?1:0);
+})();
