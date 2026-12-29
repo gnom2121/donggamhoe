@@ -1,4 +1,4 @@
-const C='donggam-v7';
+const C='donggam-v8';
 const CORE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 /* 이 앱의 옛 보관함만 지운다. 같은 주소를 쓰는 다른 앱의 보관함은 건드리지 않는다 */

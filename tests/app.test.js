@@ -74,6 +74,27 @@ test('공유 기록: 남이 지운 게임은 내가 고쳤더라도 되살리지
   db=[];db.gone=true;await p.locator('input[id^="f-"]').nth(0).fill('140');await p.locator('input[id^="f-"]').nth(1).fill('110');await p.click('#save');
   await p.waitForFunction(()=>!document.querySelector('details'));assert.equal((await state(p)).hist.length,0);
 });
+test('공유 기록: 고친 내용이 서버에 저장되지 않으면 되돌리지 않고 다시 보낸다',async()=>{
+  const db=new Map();let stuck=false;
+  const c=await ctx({srv:b=>{for(const h of b.save)if(!stuck)db.set(h.id,rowsOf(h));return{ok:true,rows:[...db.values()].flat()};}}),p=await open(c),F=p.locator('input[id^="f-"]');
+  await play(p);await p.click('#save');await login(p);
+  stuck=true;await F.nth(0).fill('140');await F.nth(1).fill('110');await p.click('#save');await p.waitForFunction(()=>/보내지 못했어요/.test(document.querySelector('#syncst').textContent));
+  assert.equal((await state(p)).hist[0].rows[0].f,140000);
+  stuck=false;await p.click('#syncbtn');await p.waitForFunction(()=>/연결됨/.test(document.querySelector('#syncst').textContent));
+  const s=await state(p);assert.equal(s.hist[0].s,1);assert.equal(s.hist[0].rows[0].f,140000);
+});
+test('공유 기록: 다른 사람이 나중에 고친 내용은 내 것으로 덮지 않는다',async()=>{
+  const db=new Map();const c=await ctx({srv:b=>{for(const h of b.save)db.set(h.id,rowsOf(h));if(db.late)for(const r of [...db.values()].flat()){r.t=Date.now()+1000;r.f=1e5;}return{ok:true,rows:[...db.values()].flat()};}}),p=await open(c);
+  await play(p);await p.click('#save');await login(p);db.late=true;await p.locator('input[id^="f-"]').nth(0).fill('140');await p.locator('input[id^="f-"]').nth(1).fill('110');await p.click('#save');
+  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).hist[0].rows.every(r=>r.f===1e5),KEY);assert.match(await p.textContent('#syncst'),/연결됨/);
+});
+test('비밀번호: 기억하기를 끄면 기기에 남지 않고, 기억한 것도 지울 수 있다',async()=>{
+  const c=await ctx({srv:b=>({ok:b.key==='x',err:'pass',rows:b.save.flatMap(rowsOf)})}),p=await open(c),con=()=>p.waitForFunction(()=>/연결됨/.test(document.querySelector('#syncst').textContent));
+  assert(!await p.isVisible('#forget'));await p.click('#syncbtn');await p.fill('#pwin','x');await p.uncheck('#pwkeep');await p.click('#pwok');await con();
+  assert(!(await state(p)).key);await p.reload();await con(); // 같은 창에서는 새로 고쳐도 이어진다
+  const q=await open(c);assert.match(await q.textContent('#syncst'),/미연결/);await login(q);assert.equal((await state(q)).key,'x');
+  await q.click('#forget');await q.click('#dyes');assert.match(await q.textContent('#syncst'),/미연결/);assert.equal((await state(q)).key,'');assert(!await q.isVisible('#forget'));
+});
 test('비밀번호가 틀리면 기록은 두고 비밀번호만 다시 묻는다',async()=>{
   const c=await ctx({srv:()=>({ok:false,err:'pass'})}),p=await open(c);await play(p);await p.click('#save');await login(p);
   const s=await state(p);assert.equal(s.hist.length,1);assert.equal(s.key,'');assert.match(await p.textContent('#syncst'),/비밀번호가 맞지/);
@@ -90,7 +111,7 @@ test('명단: 같은 이름 둘은 막고, 특별한 이름도 기록이 깨지�
   await p.keyboard.press('Control+A');await p.keyboard.type('constructor');await p.click('#edone');assert(!await p.isVisible('#eds'));
   await play(p,['150','100','50']);const F=p.locator('input[id^="f-"]');for(let i=0;i<await F.count();i++)await F.nth(i).fill('100');
   await p.click('#save');await p.click('#edopen');
-  await p.evaluate(()=>[...document.querySelectorAll('.er')].find(e=>e.querySelector('input').value==='constructor').querySelector('button').click());
+  await p.evaluate(()=>{const b=[...document.querySelectorAll('.er')].find(e=>e.querySelector('input').value==='constructor').querySelector('button');b.click();if(b.textContent!=='정말 삭제')throw new Error('한 번에 지워짐');b.click();});
   await p.click('#edone');await p.reload();assert.deepEqual(p.errs,[]);assert.equal(await p.locator('details').count(),1);
 });
 test('이름이 빈 채 꺼졌던 기록도 열린다',async()=>{
@@ -118,7 +139,8 @@ test('좁은 화면에서 누적 금액이 오른쪽 끝에 맞고, 큰 금액�
   const c=await ctx({viewport:{width:360,height:700},isMobile:true,hasTouch:true,store:{players:Array.from({length:7},(_,i)=>({id:'p'+i,name:'사람'+i,on:true,b:'100000',f:'100000'})),hist:[game('a',Date.now()-36e5,['가나다라마바사아자차카타'])],cur:null,dirty:false}}),p=await open(c);
   assert(await p.evaluate(()=>{const t=document.querySelector('.day.all table'),r=document.createRange();r.selectNodeContents(t.querySelector('tbody td:last-child'));return Math.abs(t.getBoundingClientRect().right-r.getBoundingClientRect().right)<3;}));
   const F=p.locator('input[id^="f-"]').nth(6);await F.click();const top=()=>F.evaluate(e=>e.getBoundingClientRect().top),y=await top();
-  await p.keyboard.type('100000');assert(Math.abs(await top()-y)<=16,`움직임 ${await top()-y}px`); // 맨 위에서는 화면을 더 올릴 수 없어 표가 좁아진 만큼(12px 안팎)은 남는다
+  await p.keyboard.type('100000');assert.deepEqual(await p.evaluate(()=>['#t','#t tr','#t th','#t input'].map(q=>document.querySelector(q).closest('[role]').getAttribute('role'))),['table','row','columnheader','cell']);
+  assert(Math.abs(await top()-y)<=16,`움직임 ${await top()-y}px`); // 맨 위에서는 화면을 더 올릴 수 없어 표가 좁아진 만큼(12px 안팎)은 남는다
 });
 test('작은 휴대폰에서 접힌 게임을 펼치면 큰 금액도 화면 안에 들어간다',async()=>{
   const h=game('a',Date.now()-36e5,['가나다','라마바','사아자']);for(const r of h.rows)Object.assign(r,{b:1e8,f:2e8,p:1e8,amt:7e7,take:13e7,net:3e7});
