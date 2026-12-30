@@ -324,22 +324,39 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const num=s=>s===''||s==null?null:Number(String(s).replace(/\D/g,''));
 let uid=Date.now(),last=null;
 let S={players:DEF.map((n,i)=>({id:'p'+i,name:n,on:false,b:'100000',f:''})),hist:[],cur:null,dirty:false};
-let tmpKey='';try{tmpKey=sessionStorage.getItem(KEY)||'';}catch{} /* 기억하지 않기로 한 비밀번호: 창을 닫으면 사라진다 */
+/* 저장소가 막힌 브라우저에서는 빈 것으로 읽고, 쓰지 못하면 false를 돌려준다. box: localStorage 또는 sessionStorage */
+const readBox=box=>{try{return window[box].getItem(KEY);}catch{return null;}};
+const writeBox=(box,v)=>{try{v?window[box].setItem(KEY,v):window[box].removeItem(KEY);return true;}catch{return false;}};
+let tmpKey=readBox('sessionStorage')||''; /* 기억하지 않기로 한 비밀번호: 창을 닫으면 사라진다 */
 let raw=null,lost=false; /* raw: 이 창이 마지막으로 읽거나 쓴 내용, lost: 기기에 저장하지 못하는 상태 */
-function load(){const t=localStorage.getItem(KEY),v=JSON.parse(t||'null');if(v&&Array.isArray(v.players)){S=Object.assign(S,v);raw=t;}if(!Array.isArray(S.hist))S.hist=[];}
-try{load();}catch{}
+/* 깨진 내용이면 읽지 않고 false */
+function load(){
+  const t=readBox('localStorage');let v;try{v=JSON.parse(t);}catch{return false;}
+  if(v&&Array.isArray(v.players)){S=Object.assign(S,v);raw=t;}
+  if(!Array.isArray(S.hist))S.hist=[];
+  return true;
+}
+load();
 S.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';}); /* 이름을 고치던 중에 앱이 꺼졌을 때 */
-const save=()=>{try{const t=JSON.stringify(S);localStorage.setItem(KEY,t);raw=t;lost=false;}catch{if(!lost){lost=true;toast();}}};
+function save(){
+  const t=JSON.stringify(S);
+  if(writeBox('localStorage',t)){raw=t;lost=false;}else if(!lost){lost=true;toast();}
+}
 const pass=()=>S.key||tmpKey;
-function setPass(v,keep){S.key=keep?v:'';tmpKey=keep?'':v;try{tmpKey?sessionStorage.setItem(KEY,tmpKey):sessionStorage.removeItem(KEY);}catch{}save();}
+function setPass(v,keep){S.key=keep?v:'';tmpKey=keep?'':v;writeBox('sessionStorage',tmpKey);save();}
 /* 앱을 두 창에서 열어도 서로의 기록을 덮어쓰지 않도록, 다른 창이 저장한 내용을 가져온다 */
 function pull(){
-  let t;try{t=localStorage.getItem(KEY);}catch{}
+  const t=readBox('localStorage');
   if(lost||!t||t===raw)return;
-  const before=sig(),key=S.key;try{load();}catch{return;}
+  const before=sig(),key=S.key;if(!load())return;
   if(!$('eds').hidden)modal('eds',false);
   render();if(sig()!==before)renderHist();if(S.key!==key)sync();
 }
+const player=id=>S.players.find(p=>p.id===id);
+/* 계산하고 합계 차이(mis)를 붙인다 */
+const settle=ps=>{const r=calc(ps);return{...r,mis:r.rows.reduce((a,x)=>a+x.f-x.b,0)};};
+/* 계산 결과를 저장할 기록으로. 사람 id와 계산 중간값은 남기지 않는다 */
+const toGame=(meta,{rows,...res})=>({...meta,...res,rows:rows.map(({id,k,adj,...x})=>x)});
 const fu=n=>fmt(n/1000);
 const sg=n=>(n>0?'+':n<0?'−':'')+fu(Math.abs(n));
 const BIG=1e7; /* 1,000만원 이상이면 천원 단위를 잘못 넣었는지 확인 */
@@ -349,10 +366,7 @@ const SYNC_URL='https://script.google.com/macros/s/AKfycbzVt-1UNqwy2aJGmIj1CkDY4
 const ms=v=>Number(v)||Date.parse(v)||0,amount=v=>Number(String(v).replace(/,/g,''))||0;
 function fromRows(rows){
   const by=Object.create(null);for(const r of rows)if(r?.id)(by[r.id]??={id:String(r.id),c:ms(r.c)||ms(r.t),t:ms(r.t)||ms(r.c),rows:[]}).rows.push(r);
-  return Object.values(by).map(g=>{
-    const res=calc(g.rows.map((r,i)=>({id:'r'+i,name:String(r.name),b:amount(r.b),f:amount(r.f)})));
-    return{id:g.id,c:g.c,t:g.t,s:1,rows:res.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:res.notes,out:res.out,inn:res.inn,mis:res.rows.reduce((a,r)=>a+r.f-r.b,0)};
-  });
+  return Object.values(by).map(({rows,...meta})=>toGame({...meta,s:1},settle(rows.map((r,i)=>({id:'r'+i,name:String(r.name),b:amount(r.b),f:amount(r.f)})))));
 }
 function syncUI(msg,btn,bad){
   if(!SYNC_URL)return;
@@ -405,7 +419,7 @@ async function sync(){
       if(sig()!==before)renderHist();
       update();
       if(miss||undel)syncUI(`${[miss&&`기록 ${miss}건`,undel&&`삭제 ${undel}건`].filter(Boolean).join(', ')}을 보내지 못했어요 · 다음에 자동으로 보내요`,'다시 시도',1);
-      else syncUI('공유 기록 연결됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 갱신','새로고침');
+      else syncUI('공유 기록 연결됨 · '+hhmm(Date.now())+' 갱신','새로고침');
     }
   }catch{
     syncUI('공유 기록을 정리하지 못했어요 · 다시 시도해 주세요','다시 시도',1);
@@ -417,11 +431,13 @@ function toast(t){const e=$('toast');e.textContent=lost?'이 기기에 저장하
 const dayKey=t=>{const x=new Date(t-6*36e5);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
 const dayLabel=k=>{const [y,m,d]=k.split('-').map(Number);return (y===new Date().getFullYear()?'':y+'년 ')+new Date(y,m-1,d).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});};
 const c0=h=>h.c||h.t;
-const gameNo=h=>{const k=dayKey(c0(h));return S.hist.filter(x=>dayKey(c0(x))===k&&c0(x)<=c0(h)).length;};
+const hhmm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+const gamesOn=k=>S.hist.filter(h=>dayKey(c0(h))===k);
+const gameNo=h=>gamesOn(dayKey(c0(h))).filter(x=>c0(x)<=c0(h)).length;
 function curGame(){
   const h=S.cur&&S.hist.find(x=>x.id===S.cur);
   if(h)return{k:dayKey(c0(h)),n:gameNo(h)};
-  const k=dayKey(Date.now());return{k,n:S.hist.filter(x=>dayKey(c0(x))===k).length+1};
+  const k=dayKey(Date.now());return{k,n:gamesOn(k).length+1};
 }
 /* 창을 열면 뒤 화면은 눌리지 않게 잠그고, 닫으면 누르던 단추로 초점을 돌려준다 */
 let back='';
@@ -431,16 +447,21 @@ function modal(id,on){
   if(!on&&back)$(back)?.focus();
 }
 function ask(t,m,no,yes,fn){$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;modal('dlg',true);$('dno').focus();}
+/* 합계가 맞지 않을 때 쓰는 문구와 물음 */
+const misText=d=>`최종 합계가 최초 합계보다 ${fmt(Math.abs(d))}원 ${d>0?'많아요':'적어요'}.`;
+const askMis=(q,yes,fn)=>ask('합계가 맞지 않아요',misText(last.mis)+' '+q,'수정하기',yes,fn);
 const sortP=()=>S.players.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
 
+/* 금액 칸. k: b(최초) 또는 f(최종) */
+const amountCell=(p,k,label,hint)=>`<td class="${k}"><input type="text" inputmode="numeric" enterkeyhint="next" id="${k}-${esc(p.id)}" value="${p[k]?fu(p[k]):''}"${hint} aria-label="${esc(p.name)} ${label}, 천원"></td>`;
 function render(){
   sortP();
   $('chips').innerHTML=S.players.map(p=>`<button type="button" class="chip" data-id="${esc(p.id)}" aria-pressed="${p.on}">${esc(p.name)}</button>`).join('')+'<button type="button" class="chip ed" id="edopen">명단 편집</button>';
   const on=S.players.filter(p=>p.on);
   $('tb').innerHTML=on.length?on.map(p=>`<tr id="r-${esc(p.id)}">
     <td class="nm">${esc(p.name)}</td>
-    <td class="b"><input type="text" inputmode="numeric" enterkeyhint="next" id="b-${esc(p.id)}" value="${p.b?fu(p.b):''}" placeholder="100" aria-label="${esc(p.name)} 최초, 천원"></td>
-    <td class="f"><input type="text" inputmode="numeric" enterkeyhint="next" id="f-${esc(p.id)}" value="${p.f!==''?fu(p.f):''}" aria-label="${esc(p.name)} 최종, 천원"></td>
+    ${amountCell(p,'b','최초',' placeholder="100"')}
+    ${amountCell(p,'f','최종','')}
     <td class="pl" id="d-${esc(p.id)}"></td>
     <td class="x"><b id="x-${esc(p.id)}">—</b></td></tr>`).join('')
     :'<tr class="empty"><td colspan="5">위에서 참가자를 3명 이상 골라 주세요</td></tr>';
@@ -458,7 +479,7 @@ function update(){
     if(d){const has=b!=null&&f!=null;d.textContent=has?sg(f-b):'';d.className='pl '+(has?cls(f-b):'');}
   }
   const done=on.length>=3&&filled&&valid;
-  last=done?calc(on.map(p=>({id:p.id,name:p.name,b:num(p.b),f:num(p.f)}))):null;
+  last=done?settle(on.map(p=>({id:p.id,name:p.name,b:num(p.b),f:num(p.f)}))):null;
   const byId={};if(last)last.rows.forEach(x=>byId[x.id]=x);
   const fns=[];
   for(const p of on){
@@ -472,10 +493,10 @@ function update(){
   if(on.length<3){st.textContent='3명 이상';st.className='';}
   else if(!filled){st.textContent='입력 중';st.className='';}
   else if(!valid){st.textContent='입력 확인';st.className='bad';warn.push('최초 게임비는 0보다 크게 넣어 주세요.');}
-  else if(tf!==tb){st.textContent=`불일치 ${tf>tb?'+':'−'}${fu(Math.abs(tf-tb))}`;st.className='bad';warn.push(`최종 합계가 최초 합계보다 ${fmt(Math.abs(tf-tb))}원 ${tf>tb?'많아요':'적어요'}.`);}
+  else if(tf!==tb){st.textContent=`불일치 ${tf>tb?'+':'−'}${fu(Math.abs(tf-tb))}`;st.className='bad';warn.push(misText(tf-tb));}
   else{st.textContent='합계 일치';st.className='';}
   if(big)warn.push('1,000만원이 넘는 금액이 있어요. 천원 단위로 넣었는지 확인해 주세요(100 = 10만원).');
-  if(last){last.mis=tf-tb;last.notes.forEach(n=>warn.push(n));}
+  if(last)warn.push(...last.notes);
   $('fn').innerHTML=(warn.length?`<b>${esc(warn.join(' '))}</b>`:'')+(fns.length?'* '+fns.join(' · ')+' · ':'')+'금액 단위: 천원';
   const saved=S.cur&&!S.dirty;
   $('save').disabled=!done||saved;
@@ -488,12 +509,12 @@ function update(){
 $('chips').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='edopen'){openEd();return;}
-  const p=S.players.find(p=>p.id===t.dataset.id);if(!p)return;
+  const p=player(t.dataset.id);if(!p)return;
   p.on=!p.on;if(p.on&&!p.b)p.b='100000';if(S.cur)S.dirty=true;save();render();
 });
 $('tb').addEventListener('input',e=>{
   const t=e.target,[k,...rest]=t.id.split('-'),id=rest.join('-');
-  const p=S.players.find(p=>p.id===id);if(!p)return;
+  const p=player(id);if(!p)return;
   let digits=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,''),at=t.selectionStart<t.value.length?t.value.slice(0,t.selectionStart).replace(/\D/g,'').length:-1;
   if(digits.length>6){const old=k==='b'?p.b:p.f;digits=old?String(old/1000):'';} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
   t.value=digits?fmt(digits):'';t.classList.remove('bad');
@@ -516,12 +537,14 @@ $('tb').addEventListener('keydown',e=>{
   const fs=all.filter(x=>x.id[0]===e.target.id[0]),j=fs.indexOf(e.target);
   (fs[j+1]||all[i+1])?.focus();if(!fs[j+1]&&!all[i+1])e.target.blur();
 });
-function newGame(pre){S.players.forEach(p=>{p.f='';});S.cur=null;S.dirty=false;save();render();toast((pre||'')+`${curGame().n}번째 게임 시작`);}
+/* 최종 칸을 비우고 저장하지 않은 새 게임 상태로 */
+function clearGame(){S.players.forEach(p=>{p.f='';});S.cur=null;S.dirty=false;save();}
+function newGame(pre){clearGame();render();toast((pre||'')+`${curGame().n}번째 게임 시작`);}
 function saveAndNew(){const n=curGame().n;store(true);newGame(`${n}번째 게임 저장 · `);}
 $('reset').onclick=()=>{
   const pending=!S.cur||S.dirty;
   if(last&&pending){
-    if(last.mis)ask('합계가 맞지 않아요',`최종 합계가 최초 합계보다 ${fmt(Math.abs(last.mis))}원 ${last.mis>0?'많아요':'적어요'}. 그래도 저장하고 새 게임을 시작할까요?`,'수정하기','저장하고 새 게임',saveAndNew);
+    if(last.mis)askMis('그래도 저장하고 새 게임을 시작할까요?','저장하고 새 게임',saveAndNew);
     else saveAndNew();
   }else if(!last&&S.players.some(p=>p.on&&p.f!==''))ask('계산이 끝나지 않았어요','입력이 덜 되어 이번 게임은 저장되지 않아요. 새 게임을 시작할까요?','취소','새 게임 시작',()=>newGame());
   else newGame();
@@ -573,26 +596,27 @@ function freshen(){
   if(!S.cur||S.dirty)return false;
   const h=S.hist.find(x=>x.id===S.cur);
   if(h&&Date.now()-(h.t||c0(h)||0)<STALE)return false;
-  S.players.forEach(p=>{p.f='';});S.cur=null;save();return true;
+  clearGame();return true;
 }
 
 /* 명단 편집 */
 let edChanged=false;
+const rosterRow=p=>`<div class="er"><input type="text" id="n-${esc(p.id)}" value="${esc(p.name)}" aria-label="이름"${p.name?'':' placeholder="이름"'} maxlength="12"><button type="button" data-del="${esc(p.id)}">삭제</button></div>`;
 function openEd(){
   edChanged=false;
-  $('el').innerHTML=S.players.map(p=>`<div class="er"><input type="text" id="n-${esc(p.id)}" value="${esc(p.name)}" aria-label="이름" maxlength="12"><button type="button" data-del="${esc(p.id)}">삭제</button></div>`).join('');
+  $('el').innerHTML=S.players.map(rosterRow).join('');
   modal('eds',true);$('edone').focus({preventScroll:true});
 }
-$('el').addEventListener('input',e=>{const p=S.players.find(p=>'n-'+p.id===e.target.id);if(p){p.name=e.target.value;edChanged=edChanged||p.on;save();}});
+$('el').addEventListener('input',e=>{const p=player(e.target.id.slice(2));if(p){p.name=e.target.value;edChanged=edChanged||p.on;save();}});
 $('el').addEventListener('click',e=>{
   const id=e.target.dataset?.del;if(!id)return;
-  const p=S.players.find(p=>p.id===id);if(p?.name.trim()&&!sure(e.target))return;
+  const p=player(id);if(p?.name.trim()&&!sure(e.target))return;
   if(p&&p.on)edChanged=true;
   S.players=S.players.filter(p=>p.id!==id);save();e.target.parentElement.remove();
 });
 $('add').onclick=()=>{
   const p={id:'p'+(++uid),name:'',on:true,b:'100000',f:''};S.players.push(p);edChanged=true;save();
-  $('el').insertAdjacentHTML('beforeend',`<div class="er"><input type="text" id="n-${p.id}" value="" aria-label="이름" placeholder="이름" maxlength="12"><button type="button" data-del="${p.id}">삭제</button></div>`);
+  $('el').insertAdjacentHTML('beforeend',rosterRow(p));
   $('n-'+p.id).focus();
 };
 /* 누적은 이름으로 더하므로 같은 이름이 둘이면 두 사람의 돈이 섞인다. 고칠 때까지 명단을 열어 둔다 */
@@ -615,7 +639,8 @@ function sure(t){
 function store(quiet){
   if(!last)return;
   const old=S.cur&&S.hist.find(h=>h.id===S.cur);
-  const entry={id:S.cur||('h'+Date.now()+Math.random().toString(36).slice(2,6)),s:0,o:old&&(old.s||old.o)?1:0,t:Date.now(),c:old?c0(old):Date.now(),rows:last.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:last.notes,out:last.out,inn:last.inn,mis:last.mis};
+  const now=Date.now(),id=S.cur||('h'+now+Math.random().toString(36).slice(2,6));
+  const entry=toGame({id,s:0,o:old&&(old.s||old.o)?1:0,t:now,c:old?c0(old):now},last);
   const i=S.hist.findIndex(h=>h.id===entry.id);
   if(i>=0)S.hist[i]=entry;else S.hist.unshift(entry);
   S.cur=entry.id;S.dirty=false;save();renderHist();update();
@@ -624,8 +649,7 @@ function store(quiet){
 }
 $('save').onclick=()=>{
   if(!last)return;
-  if(last.mis){ask('합계가 맞지 않아요',`최종 합계가 최초 합계보다 ${fmt(Math.abs(last.mis))}원 ${last.mis>0?'많아요':'적어요'}. 그래도 저장할까요?`,'수정하기','그래도 저장',()=>store());return;}
-  store();
+  if(last.mis)askMis('그래도 저장할까요?','그래도 저장',()=>store());else store();
 };
 $('dno').onclick=()=>modal('dlg',false);
 $('dyes').onclick=()=>{modal('dlg',false);const f=ask.fn;ask.fn=null;f&&f();};
@@ -634,11 +658,12 @@ document.addEventListener('keydown',e=>{
   if(!$('dlg').hidden)$('dno').click();else if(!$('pw').hidden)$('pwno').click();else if(!$('eds').hidden)$('edone').click();
 });
 
+/* 기록 표 한 개. heads: 머리글, rows: 줄마다 칸(HTML) 배열, 마지막 칸은 딴 돈·잃은 돈 */
+const histTable=(heads,rows)=>`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([won,...tds])=>`<tr>${tds.map(d=>`<td>${d}</td>`).join('')}<td class="${cls(won)}">${sg(won)}</td></tr>`).join('')}</tbody></table>`;
 function renderHist(){
   if(!S.hist.length){$('hl').innerHTML=`<p class="muted">저장된 정산이 없어요. 기록 저장을 누르면 ${SYNC_URL&&pass()?'공유 기록에':'이 기기에'} 남아요.</p>`;return;}
   const open=new Set([...$('hl').querySelectorAll('details[open]')].map(d=>d.dataset.id));
   const by={};for(const h of S.hist)(by[dayKey(c0(h))]??=[]).push(h);
-  const tm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
   const nt=x=>x.net??(x.p>0?x.p-x.amt:x.p<0?x.p+x.amt:0);
   const tk=x=>x.take??(x.b+nt(x));
   const ks=Object.keys(by).sort(),all=Object.create(null);
@@ -646,21 +671,15 @@ function renderHist(){
   for(const h of S.hist)for(const x of h.rows){const o=all[x.name]??={d:new Set(),n:0,w:0};o.d.add(dayKey(c0(h)));o.n++;o.w+=nt(x);}
   const an=Object.keys(all).sort((a,b)=>a.localeCompare(b,'ko'));
   const total=`<div class="day all"><h3>전체 누적<small>${esc(dayLabel(ks[0]))}${ks.length>1?' ~ '+esc(dayLabel(ks[ks.length-1])):''} · ${ks.length}일 · ${S.hist.length}게임</small></h3>
-    <div class="hb"><table><thead><tr><th>이름</th><th>참석</th><th>게임</th><th>딴 돈·잃은 돈</th></tr></thead><tbody>
-    ${an.map(n=>{const o=all[n];return `<tr><td>${esc(n)}</td><td>${o.d.size}일</td><td>${o.n}</td><td class="${cls(o.w)}">${sg(o.w)}</td></tr>`;}).join('')}
-    </tbody></table></div></div>`;
+    <div class="hb">${histTable(['이름','참석','게임','딴 돈·잃은 돈'],an.map(n=>[all[n].w,esc(n),all[n].d.size+'일',all[n].n]))}</div></div>`;
   $('hl').innerHTML=total+ks.slice().reverse().map(k=>{
     const gs=by[k].sort((a,b)=>c0(a)-c0(b)),tot=Object.create(null);
     for(const h of gs)for(const x of h.rows){const o=tot[x.name]??={n:0,w:0};o.n++;o.w+=nt(x);}
     const names=Object.keys(tot).sort((a,b)=>a.localeCompare(b,'ko'));
     return `<div class="day"><h3>${esc(dayLabel(k))}<small>${gs.length}게임</small></h3>
-    <div class="hb"><table><thead><tr><th>하루 합계</th><th>게임</th><th>딴 돈·잃은 돈</th></tr></thead><tbody>
-    ${names.map(n=>{const o=tot[n];return `<tr><td>${esc(n)}</td><td>${o.n}</td><td class="${cls(o.w)}">${sg(o.w)}</td></tr>`;}).join('')}
-    </tbody></table></div>
-    ${gs.map((h,gi)=>`<details data-id="${esc(h.id)}"${open.has(String(h.id))?' open':''}><summary>${gi+1}번째 게임<span>${esc(tm(c0(h)))} · ${h.rows.length}명</span></summary>
-    <div class="hb"><table><thead><tr><th>이름</th><th>최초</th><th>최종</th><th>총액</th><th>딴·잃은 돈</th></tr></thead><tbody>
-    ${[...h.rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(x=>`<tr><td>${esc(x.name)}</td><td>${fu(x.b)}</td><td>${fu(x.f)}</td><td>${fu(tk(x))}</td><td class="${cls(nt(x))}">${sg(nt(x))}</td></tr>`).join('')}
-    </tbody></table><div class="act"><button type="button" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`).join('')}
+    <div class="hb">${histTable(['하루 합계','게임','딴 돈·잃은 돈'],names.map(n=>[tot[n].w,esc(n),tot[n].n]))}</div>
+    ${gs.map((h,gi)=>`<details data-id="${esc(h.id)}"${open.has(String(h.id))?' open':''}><summary>${gi+1}번째 게임<span>${esc(hhmm(c0(h)))} · ${h.rows.length}명</span></summary>
+    <div class="hb">${histTable(['이름','최초','최종','총액','딴·잃은 돈'],[...h.rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(x=>[nt(x),esc(x.name),fu(x.b),fu(x.f),fu(tk(x))]))}<div class="act"><button type="button" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`).join('')}
     </div>`;
   }).join('');
   fitHist();
