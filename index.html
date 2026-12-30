@@ -22,7 +22,7 @@
 --ink:#1c2438;--ink-body:#36415a;--ink-sub:#566072;
 --line:#e3e7ed;--line-strong:#c8d0dc;--line-hover:#96a2b5;
 --accent:#1d4f91;--accent-hover:#173f75;--accent-soft:#e9f0f9;--on-accent:#fff;
---danger:#b3261e;--danger-soft:#fdecea;--warn:#6f4500;--warn-soft:#fdf1dc;
+--warn:#6f4500;--warn-soft:#fdf1dc;
 --line-mid:#aab4c3;--toast:#26282b;--scrim:rgba(16,22,30,.5);
 --win:#b3261e;--lose:#1d4f91;
 --font-sans:Pretendard,"Pretendard Variable","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
@@ -245,7 +245,12 @@ button,.btns button,.chip,.sync button,#t input,.er input{min-height:44px}
     <p id="fn" role="status"></p>
   </section>
   <div class="btns"><button id="save" class="main" type="button" disabled>기록 저장</button><button id="reset" type="button">새 게임</button></div>
-  <section class="hist" id="hist"><h2>지난 정산 기록 <span class="unit">천원</span></h2><div class="sync" id="sync" hidden><span id="syncst"></span><button id="syncbtn" class="tip" type="button"></button></div><div id="hl"></div><button id="forget" class="tip" type="button" hidden>비밀번호 지우기</button></section>
+  <section class="hist" id="hist">
+    <h2>지난 정산 기록 <span class="unit">천원</span></h2>
+    <div class="sync" id="sync" hidden><span id="syncst"></span><button id="syncbtn" class="tip" type="button"></button></div>
+    <div id="hl"></div>
+    <button id="forget" class="tip" type="button" hidden>비밀번호 지우기</button>
+  </section>
 </main>
 
 <div class="modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgt">
@@ -319,19 +324,19 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const num=s=>s===''||s==null?null:Number(String(s).replace(/\D/g,''));
 let uid=Date.now(),last=null;
 let S={players:DEF.map((n,i)=>({id:'p'+i,name:n,on:false,b:'100000',f:''})),hist:[],cur:null,dirty:false};
-let tmpKey='';try{tmpKey=sessionStorage.getItem(KEY)||'';}catch(e){} /* 기억하지 않기로 한 비밀번호: 창을 닫으면 사라진다 */
+let tmpKey='';try{tmpKey=sessionStorage.getItem(KEY)||'';}catch{} /* 기억하지 않기로 한 비밀번호: 창을 닫으면 사라진다 */
 let raw=null,lost=false; /* raw: 이 창이 마지막으로 읽거나 쓴 내용, lost: 기기에 저장하지 못하는 상태 */
 function load(){const t=localStorage.getItem(KEY),v=JSON.parse(t||'null');if(v&&Array.isArray(v.players)){S=Object.assign(S,v);raw=t;}if(!Array.isArray(S.hist))S.hist=[];}
-try{load();}catch(e){}
+try{load();}catch{}
 S.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';}); /* 이름을 고치던 중에 앱이 꺼졌을 때 */
-const save=()=>{try{const t=JSON.stringify(S);localStorage.setItem(KEY,t);raw=t;lost=false;}catch(e){if(!lost){lost=true;toast();}}};
+const save=()=>{try{const t=JSON.stringify(S);localStorage.setItem(KEY,t);raw=t;lost=false;}catch{if(!lost){lost=true;toast();}}};
 const pass=()=>S.key||tmpKey;
-function setPass(v,keep){S.key=keep?v:'';tmpKey=keep?'':v;try{tmpKey?sessionStorage.setItem(KEY,tmpKey):sessionStorage.removeItem(KEY);}catch(e){}save();}
+function setPass(v,keep){S.key=keep?v:'';tmpKey=keep?'':v;try{tmpKey?sessionStorage.setItem(KEY,tmpKey):sessionStorage.removeItem(KEY);}catch{}save();}
 /* 앱을 두 창에서 열어도 서로의 기록을 덮어쓰지 않도록, 다른 창이 저장한 내용을 가져온다 */
 function pull(){
-  let t;try{t=localStorage.getItem(KEY);}catch(e){}
+  let t;try{t=localStorage.getItem(KEY);}catch{}
   if(lost||!t||t===raw)return;
-  const before=sig(),key=S.key;try{load();}catch(e){return;}
+  const before=sig(),key=S.key;try{load();}catch{return;}
   if(!$('eds').hidden)modal('eds',false);
   render();if(sig()!==before)renderHist();if(S.key!==key)sync();
 }
@@ -374,7 +379,7 @@ async function sync(){
     const r=await fetch(SYNC_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ac.signal});
     why='server';
     res=await r.json();
-  }catch(e){res=null;}
+  }catch{res=null;}
   clearTimeout(tm);
   try{
     pull(); /* 기다리는 사이 다른 창이 저장한 내용을 덮어쓰지 않는다 */
@@ -402,7 +407,7 @@ async function sync(){
       if(miss||undel)syncUI(`${[miss&&`기록 ${miss}건`,undel&&`삭제 ${undel}건`].filter(Boolean).join(', ')}을 보내지 못했어요 · 다음에 자동으로 보내요`,'다시 시도',1);
       else syncUI('공유 기록 연결됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 갱신','새로고침');
     }
-  }catch(e){
+  }catch{
     syncUI('공유 기록을 정리하지 못했어요 · 다시 시도해 주세요','다시 시도',1);
   }finally{
     syncing=false;if(again){again=false;sync();}
@@ -503,7 +508,7 @@ $('tb').addEventListener('change',e=>{
   t.classList.toggle('bad',(t.id[0]==='b'&&w===0)||w>=BIG);
 });
 /* 칸을 누르면 들어 있던 숫자를 골라 둔다: 새로 치면 바로 바뀌고, 이어 쓰지 않는다 */
-$('tb').addEventListener('focusin',e=>{const t=e.target,v=t.value;if(t.tagName!=='INPUT'||!v)return;try{t.select();}catch(x){}setTimeout(()=>{if(t.value===v&&document.activeElement===t)try{t.select();}catch(x){}},0);});
+$('tb').addEventListener('focusin',e=>{const t=e.target,v=t.value;if(t.tagName!=='INPUT'||!v)return;try{t.select();}catch{}setTimeout(()=>{if(t.value===v&&document.activeElement===t)try{t.select();}catch{}},0);});
 $('tb').addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;
   e.preventDefault();const all=[...$('tb').querySelectorAll('input')],i=all.indexOf(e.target);
