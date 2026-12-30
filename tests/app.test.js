@@ -196,6 +196,12 @@ test('이름을 고치다 앱이 꺼져 같은 이름이 남으면, 다시 열 �
   assert(await p.isVisible('#eds'));assert.match(await p.textContent('#toast'),/같은 이름/);
   await p.locator('#el input').nth(1).fill('새이름');await p.click('#edone');assert(await p.isHidden('#eds'));await p.reload();assert(await p.isHidden('#eds'));
 });
+test('Claude에 올리는 사본: 공유 서버와 서비스 워커 없이 열리고, 저장도 된다',async()=>{
+  const out=path.join(require('os').tmpdir(),`donggam-copy-${process.pid}.html`);require('child_process').execFileSync('node',[path.join(root,'tools/claude-copy.js'),out]);
+  const copy=fs.readFileSync(out,'utf8');fs.unlinkSync(out);assert.doesNotMatch(copy,/script\.google|sw\.js|manifest\.webmanifest/);
+  const c=await ctx(),p=await c.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));await c.route('https://app.test/',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:copy}));
+  await p.goto('https://app.test/');await play(p);await p.click('#save');assert.equal((await state(p)).hist.length,1);assert.deepEqual(errs,[]);
+});
 test('서비스 워커: 인터넷이 끊겨도 앱이 열리고, 다른 앱의 보관함은 두고, 옛 보관함은 지운다',async()=>{
   let down=false;const type={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png'};
   const s=http.createServer((q,r)=>{
