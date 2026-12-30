@@ -147,6 +147,55 @@ test('작은 휴대폰에서 접힌 게임을 펼치면 큰 금액도 화면 안
   const c=await ctx({viewport:{width:320,height:640},isMobile:true,hasTouch:true,store:{players:[],hist:[h],cur:null,dirty:false}}),p=await open(c);
   await p.click('summary');await p.waitForFunction(()=>{const b=document.querySelector('details .hb');return b.querySelector('table').className&&b.scrollWidth<=b.clientWidth;},null,{timeout:3000});
 });
+/* 서버의 답을 붙잡아 두었다가 보낸다 */
+const gate=()=>{let go;const w=new Promise(r=>go=r);return{w,go};};
+const synced=p=>p.waitForFunction(()=>!/불러오는/.test(document.querySelector('#syncst').textContent));
+test('공유 기록: 빈 줄이나 글자로 된 시각, 금액이 섞여 있어도 게임을 제대로 읽는다',async()=>{
+  const r=(name,f)=>({id:'g1',c:'2026-12-29 21:51',t:'2026-12-29 21:51',name,b:'100,000',f});
+  const c=await ctx({srv:()=>({ok:true,rows:[r('가','150,000'),r('나',1e5),r('다','50000'),null,{id:'',c:'',t:'',name:'',b:'',f:''}]})}),p=await open(c);await login(p);
+  assert.equal(await p.locator('details').count(),1);const t=await p.innerText('#hl');assert.match(t,/12월 29일/);assert.doesNotMatch(t,/NaN|Invalid/);
+  assert.deepEqual((await state(p)).hist[0].rows.map(x=>[x.b,x.f]),[[1e5,15e4],[1e5,1e5],[1e5,5e4]]);
+});
+test('공유 기록: 서버가 지우지 못한 게임은 되살리지 않고, 알린 뒤 다시 보낸다',async()=>{
+  let db=rowsOf(game('g1',Date.now()-36e5,['가','나','다'])),works=false;
+  const c=await ctx({srv:q=>{if(works)db=db.filter(r=>!q.del.includes(r.id));return{ok:true,rows:db};}}),p=await open(c);await login(p);
+  await p.click('summary');const d=p.locator('[data-hdel]');await d.click();await d.click();await synced(p);
+  assert.equal(await p.locator('details').count(),0);assert.match(await p.textContent('#syncst'),/삭제 1건/);
+  works=true;await p.click('#syncbtn');await synced(p);assert.match(await p.textContent('#syncst'),/연결됨/);assert.deepEqual((await state(p)).del,[]);assert.equal(db.length,0);
+});
+test('공유 기록: 답을 기다리는 사이 비밀번호를 바꾸면 앞의 답이 새 비밀번호를 지우지 않는다',async()=>{
+  const g=gate(),c=await ctx({srv:async q=>{if(q.key==='old'){await g.w;return{ok:false,err:'pass'};}return{ok:true,rows:[]};}}),p=await open(c);
+  await p.click('#syncbtn');await p.fill('#pwin','old');await p.click('#pwok');await p.click('#forget');await p.click('#dyes');assert.match(await p.textContent('#syncst'),/미연결/);
+  await p.click('#syncbtn');await p.fill('#pwin','new');await p.click('#pwok');g.go();await p.waitForFunction(()=>/연결됨|맞지/.test(document.querySelector('#syncst').textContent));
+  assert.match(await p.textContent('#syncst'),/연결됨/);assert.equal((await state(p)).key,'new');
+});
+test('공유 기록: 답을 기다리는 사이 비밀번호를 지우면 연결됐다고 하지 않는다',async()=>{
+  const g=gate(),c=await ctx({srv:async()=>{await g.w;return{ok:true,rows:[]};}}),p=await open(c);
+  await p.click('#syncbtn');await p.fill('#pwin','x');await p.click('#pwok');await p.click('#forget');await p.click('#dyes');
+  const done=p.waitForResponse(/script\.google/);g.go();await done;await p.waitForTimeout(150);assert.match(await p.textContent('#syncst'),/미연결/);
+});
+test('공유 기록: 답을 기다리는 사이 다른 창이 저장한 게임을 덮어쓰지 않는다',async()=>{
+  const g=gate(),db=[];const c=await ctx({srv:async q=>{await g.w;db.push(...q.save.flatMap(rowsOf));return{ok:true,rows:db};}}),p=await open(c);
+  await p.click('#syncbtn');await p.fill('#pwin','x');await p.click('#pwok');
+  /* 같은 창에서 직접 쓰면 알림이 오지 않으므로, 다른 창의 저장 알림이 늦게 오는 때와 같다 */
+  await p.evaluate(([k,h])=>{const s=JSON.parse(localStorage.getItem(k));s.hist.push(h);localStorage.setItem(k,JSON.stringify(s));},[KEY,game('other',Date.now(),['가','나','다'])]);
+  g.go();await synced(p);assert.deepEqual((await state(p)).hist.map(h=>h.id),['other']);
+});
+test('공유 기록: 서버에 닿지 못한 것과 인터넷이 끊긴 것을 구분해 알린다',async()=>{
+  const c=await ctx({srv:()=>null}),p=await open(c);await login(p);assert.match(await p.textContent('#syncst'),/서버에 연결하지 못했/);
+  await c.setOffline(true);await p.click('#syncbtn');await synced(p);assert.match(await p.textContent('#syncst'),/인터넷에 연결되지/);
+});
+test('켜 둔 채 날이 바뀌면 새 날짜, 새 게임이 되어 어제 기록을 고치지 않는다',async()=>{
+  const c=await ctx(),p=await c.newPage();await p.clock.install({time:new Date('2026-12-29T23:00:00+09:00')});await p.goto('https://app.test/');
+  await play(p);await p.click('#save');assert.match(await p.textContent('#gno'),/29일.*저장됨/);
+  await p.clock.fastForward('09:00:00');assert.match(await p.textContent('#gno'),/30일 \(수\) · 1번째 게임$/);assert.equal(await p.locator('input[id^="f-"]').first().inputValue(),'');
+  await p.clock.fastForward('24:00:00');assert.match(await p.textContent('#gno'),/31일/);assert.equal((await state(p)).hist.length,1);
+});
+test('이름을 고치다 앱이 꺼져 같은 이름이 남으면, 다시 열 때 명단을 열어 고치게 한다',async()=>{
+  const c=await ctx(),p=await open(c);await p.click('#edopen');const i=p.locator('#el input');await i.nth(1).fill(await i.nth(0).inputValue());await p.reload();
+  assert(await p.isVisible('#eds'));assert.match(await p.textContent('#toast'),/같은 이름/);
+  await p.locator('#el input').nth(1).fill('새이름');await p.click('#edone');assert(await p.isHidden('#eds'));await p.reload();assert(await p.isHidden('#eds'));
+});
 test('서비스 워커: 인터넷이 끊겨도 앱이 열리고, 다른 앱의 보관함은 두고, 옛 보관함은 지운다',async()=>{
   let down=false;const type={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png'};
   const s=http.createServer((q,r)=>{

@@ -340,10 +340,12 @@ const sg=n=>(n>0?'+':n<0?'−':'')+fu(Math.abs(n));
 const BIG=1e7; /* 1,000만원 이상이면 천원 단위를 잘못 넣었는지 확인 */
 const STALE=4*36e5; /* 저장한 뒤 4시간이 지나 다시 열면 새 게임으로 */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbzVt-1UNqwy2aJGmIj1CkDY4h8lfXRpdzvckLiLdZ1u3DUxzbVVNTw6yitQ0Yz_FvAIaA/exec';
+/* 시트를 손으로 고치면 빈 줄이나, 글자로 된 시각과 금액이 올 수 있다 */
+const ms=v=>Number(v)||Date.parse(v)||0,amount=v=>Number(String(v).replace(/,/g,''))||0;
 function fromRows(rows){
-  const by=Object.create(null);for(const r of rows)(by[r.id]??={id:String(r.id),c:r.c||r.t,t:r.t||r.c,rows:[]}).rows.push(r);
+  const by=Object.create(null);for(const r of rows)if(r?.id)(by[r.id]??={id:String(r.id),c:ms(r.c)||ms(r.t),t:ms(r.t)||ms(r.c),rows:[]}).rows.push(r);
   return Object.values(by).map(g=>{
-    const res=calc(g.rows.map((r,i)=>({id:'r'+i,name:String(r.name),b:Number(r.b)||0,f:Number(r.f)||0})));
+    const res=calc(g.rows.map((r,i)=>({id:'r'+i,name:String(r.name),b:amount(r.b),f:amount(r.f)})));
     return{id:g.id,c:g.c,t:g.t,s:1,rows:res.rows.map(({name,b,f,p,amt,base,why,take,net})=>({name,b,f,p,amt,base,why,take,net})),notes:res.notes,out:res.out,inn:res.inn,mis:res.rows.reduce((a,r)=>a+r.f-r.b,0)};
   });
 }
@@ -364,27 +366,29 @@ async function sync(){
   }
   if(syncing){again=true;return;}
   syncing=true;syncUI('공유 기록 불러오는 중','새로고침');
-  const pend=S.hist.filter(h=>!h.s),sentT=new Map(pend.map(h=>[h.id,h.t])),del=[...(S.del||[])];
+  const key=pass(),pend=S.hist.filter(h=>!h.s),sentT=new Map(pend.map(h=>[h.id,h.t])),del=[...(S.del||[])];
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),30000);
   let res=null,why='net';
   try{
-    const body={key:pass(),save:pend.map(h=>({id:h.id,c:c0(h),t:h.t,rows:h.rows.map(({name,b,f,p,amt,take,net})=>({name,b,f,p,amt,take,net}))})),del};
+    const body={key,save:pend.map(h=>({id:h.id,c:c0(h),t:h.t,rows:h.rows.map(({name,b,f,p,amt,take,net})=>({name,b,f,p,amt,take,net}))})),del};
     const r=await fetch(SYNC_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ac.signal});
     why='server';
     res=await r.json();
   }catch(e){res=null;}
   clearTimeout(tm);
   try{
-    if(!res||typeof res!=='object'||(res.ok&&!Array.isArray(res.rows))){
-      if(why==='net')syncUI('인터넷에 연결되지 않았어요 · 다음에 자동으로 보내요','다시 시도',1);
+    pull(); /* 기다리는 사이 다른 창이 저장한 내용을 덮어쓰지 않는다 */
+    if(key!==pass())again=true; /* 기다리는 사이 비밀번호를 바꾸거나 지웠으면 이 답은 쓰지 않는다 */
+    else if(!res||typeof res!=='object'||(res.ok&&!Array.isArray(res.rows))){
+      if(why==='net')syncUI((navigator.onLine?'공유 기록 서버에 연결하지 못했어요':'인터넷에 연결되지 않았어요')+' · 다음에 자동으로 보내요','다시 시도',1);
       else syncUI('공유 기록 서버 오류 · 잠시 뒤 다시 시도해요','다시 시도',1);
     }else if(!res.ok){
       if(res.err==='pass'){setPass('');badpass=true;again=false;syncUI('비밀번호가 맞지 않아요','비밀번호 입력',1);}
       else syncUI('공유 기록 서버 오류 · 잠시 뒤 다시 시도해요','다시 시도',1);
     }else{
       const before=sig();
-      S.del=(S.del||[]).filter(id=>!del.includes(id));
-      const got=fromRows(res.rows),at=new Map(got.map(h=>[h.id,h]));
+      const got=fromRows(res.rows),at=new Map(got.map(h=>[h.id,h])),undel=del.filter(id=>at.has(id)).length;
+      S.del=(S.del||[]).filter(id=>!del.includes(id)||at.has(id)); /* 서버에 아직 있으면 지우지 못한 것이라 다시 보낸다 */
       /* 보냈지만 서버가 받지 못한 기록: 서버에 없거나(h.o: 서버에 있던 기록이라 없으면 남이 지운 것), 내용이 다른데 서버 것이 더 옛것 */
       const missed=h=>{const g=at.get(h.id);return g?g.t<h.t&&cells(g)!==cells(h):!h.o;};
       /* 받지 못한 기록과, 보낸 적 없거나 보내는 사이 고친 기록은 남겨 두고 다시 보낸다 */
@@ -395,7 +399,7 @@ async function sync(){
       save();
       if(sig()!==before)renderHist();
       update();
-      if(miss)syncUI(`기록 ${miss}건을 보내지 못했어요 · 다음에 자동으로 보내요`,'다시 시도',1);
+      if(miss||undel)syncUI(`${[miss&&`기록 ${miss}건`,undel&&`삭제 ${undel}건`].filter(Boolean).join(', ')}을 보내지 못했어요 · 다음에 자동으로 보내요`,'다시 시도',1);
       else syncUI('공유 기록 연결됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 갱신','새로고침');
     }
   }catch(e){
@@ -586,11 +590,15 @@ $('add').onclick=()=>{
   $('el').insertAdjacentHTML('beforeend',`<div class="er"><input type="text" id="n-${p.id}" value="" aria-label="이름" placeholder="이름" maxlength="12"><button type="button" data-del="${p.id}">삭제</button></div>`);
   $('n-'+p.id).focus();
 };
+/* 누적은 이름으로 더하므로 같은 이름이 둘이면 두 사람의 돈이 섞인다. 고칠 때까지 명단을 열어 둔다 */
+const nameOf=p=>p.name.trim()||'이름 없음';
+function dupName(){
+  const ns=S.players.map(nameOf),i=ns.findIndex((n,i)=>ns.indexOf(n)<i);if(i<0)return false;
+  if($('eds').hidden)openEd();toast('같은 이름이 있어요 · '+ns[i]);$('n-'+S.players[i].id).focus();return true;
+}
 $('edone').onclick=()=>{
-  /* 누적은 이름으로 더하므로 같은 이름이 둘이면 두 사람의 돈이 섞인다 */
-  const ns=S.players.map(p=>p.name.trim()||'이름 없음'),i=ns.findIndex((n,i)=>ns.indexOf(n)<i);
-  if(i>=0){toast('같은 이름이 있어요 · '+ns[i]);$('n-'+S.players[i].id).focus();return;}
-  S.players.forEach((p,i)=>{p.name=ns[i];});if(S.cur&&edChanged)S.dirty=true;save();render();modal('eds',false);
+  if(dupName())return;
+  S.players.forEach(p=>{p.name=nameOf(p);});if(S.cur&&edChanged)S.dirty=true;save();render();modal('eds',false);
 };
 
 /* 지우기는 두 번 눌러야 하고, 5초가 지나면 풀린다 */
@@ -664,10 +672,12 @@ $('pwno').onclick=()=>modal('pw',false);
 $('pwok').onclick=()=>{const v=$('pwin').value.trim();if(!v)return;setPass(v,$('pwkeep').checked);badpass=false;modal('pw',false);sync();};
 $('forget').onclick=()=>ask('비밀번호를 지울까요?','이 기기에서 공유 기록 연결이 끊겨요. 지난 기록은 이 기기에 남고, 비밀번호를 다시 넣으면 연결돼요.','취소','비밀번호 지우기',()=>{setPass('');sync();});
 $('pwin').addEventListener('keydown',e=>{if(e.key==='Enter')$('pwok').click();});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;pull();if(freshen())render();sync();});
+/* 다시 볼 때와 2분마다: 다른 창과 공유 기록을 받고, 날이 바뀌었으면 새 날짜, 새 게임으로 */
+function wake(){if(document.visibilityState!=='visible')return;pull();if(freshen())render();else update();sync();}
+document.addEventListener('visibilitychange',wake);
 addEventListener('storage',e=>{if(e.key===KEY)pull();});
-setInterval(()=>{if(document.visibilityState==='visible')sync();},120000);
-freshen();render();renderHist();sync();
+setInterval(wake,120000);
+freshen();render();renderHist();dupName();sync();
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
