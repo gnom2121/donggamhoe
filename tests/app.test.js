@@ -21,6 +21,8 @@ async function ctx({srv,store,...o}={}){
   return c;
 }
 async function open(c){const p=await c.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto('https://app.test/');return p;}
+/* 지우기 단추: 한 번 누르고, 더블클릭으로 보지 않을 만큼 있다가 한 번 더 */
+const remove=async d=>{await d.click();assert.equal(await d.textContent(),'정말 삭제');await d.page().waitForTimeout(450);await d.click();};
 const state=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),KEY);
 async function play(p,f=['150','100','50']){
   for(let i=0;i<f.length;i++){const c=p.locator('.chip:not(.ed)').nth(i);if(await c.getAttribute('aria-pressed')!=='true')await c.click();}
@@ -111,7 +113,7 @@ test('명단: 같은 이름 둘은 막고, 특별한 이름도 기록이 깨지�
   await p.keyboard.press('Control+A');await p.keyboard.type('constructor');await p.click('#edone');assert(!await p.isVisible('#eds'));
   await play(p,['150','100','50']);const F=p.locator('input[id^="f-"]');for(let i=0;i<await F.count();i++)await F.nth(i).fill('100');
   await p.click('#save');await p.click('#edopen');
-  await p.evaluate(()=>{const b=[...document.querySelectorAll('.er')].find(e=>e.querySelector('input').value==='constructor').querySelector('button');b.click();if(b.textContent!=='정말 삭제')throw new Error('한 번에 지워짐');b.click();});
+  await remove(p.locator('.er button').nth(await p.locator('.er input').evaluateAll(a=>a.findIndex(e=>e.value==='constructor'))));
   await p.click('#edone');await p.reload();assert.deepEqual(p.errs,[]);assert.equal(await p.locator('details').count(),1);
 });
 test('이름이 빈 채 꺼졌던 기록도 열린다',async()=>{
@@ -126,10 +128,41 @@ test('창이 떠 있는 동안 뒤 화면은 눌리지 않고, 닫으면 누르�
     await p.keyboard.press('Escape');assert(!await p.isVisible(box));assert.equal(await p.evaluate(()=>document.activeElement.id),btn);
   }
 });
-test('「정말 삭제」는 5초 뒤 풀리고, 두 번 눌러야 지워진다',async()=>{
+test('「정말 삭제」는 5초 뒤 풀리고, 더블클릭이 아니라 따로 두 번 눌러야 지워진다',async()=>{
   const c=await ctx(),p=await open(c);await play(p);await p.click('#save');await p.click('summary');const d=p.locator('[data-hdel]');
   await d.click();assert.equal(await d.textContent(),'정말 삭제');await p.waitForTimeout(5300);assert.equal(await d.textContent(),'이 게임 삭제');
-  await d.click();assert.equal((await state(p)).hist.length,1);await d.click();assert.equal((await state(p)).hist.length,0);
+  await d.dblclick();assert.equal((await state(p)).hist.length,1);await p.waitForTimeout(450);await d.click();assert.equal((await state(p)).hist.length,0);
+});
+test('금액: 소수, 만, 음수를 붙여 넣으면 다른 금액으로 바꾸지 않고 앞의 값을 두고 알린다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);const i=p.locator('input[id^="f-"]').first();
+  for(const t of ['1.5','15만','-50','150원'])for(const old of ['120','']){await i.fill(old);await p.evaluate(()=>document.querySelector('#toast').hidden=true);await i.fill(t);assert.equal(await i.inputValue(),old,t);assert.match(await p.innerText('#toast'),/숫자만/);}
+  await i.fill('150,000');assert.equal(await i.inputValue(),'150,000');await i.fill('');await i.pressSequentially('1a2');assert.equal(await i.inputValue(),'12');
+});
+test('안드로이드 「뒤로」는 앱을 나가지 않고 열린 창만 닫는다',async()=>{
+  /* 브라우저의 닫기 요청은 PC에서 Esc로도 온다. 앱의 Esc 처리를 막아 닫기 요청만 남긴다 */
+  const c=await ctx(),p=await open(c),back=async()=>{await p.evaluate(()=>addEventListener('keydown',e=>e.stopImmediatePropagation(),{capture:true,once:true}));await p.keyboard.press('Escape');};
+  await play(p,['150','100','60']);
+  for(const [btn,box] of [['save','#dlg'],['syncbtn','#pw'],['edopen','#eds']]){await p.click('#'+btn);assert(await p.isVisible(box));await back();await p.waitForSelector(box,{state:'hidden',timeout:2000});}
+  assert.equal((await state(p)).hist.length,0);
+  await p.click('#edopen');const n=p.locator('.er input').first(),name=await n.inputValue();await n.fill(await p.locator('.er input').nth(1).inputValue());await back();await p.waitForTimeout(100);assert(await p.isVisible('#eds'));
+  await n.fill(name);await back();await p.waitForSelector('#eds',{state:'hidden',timeout:2000});
+});
+test('글자판만으로 참가자를 이어서 고를 수 있다',async()=>{
+  const c=await ctx({viewport:{width:1280,height:800}}),p=await open(c);await p.locator('.chip').first().focus();
+  for(let i=0;i<3;i++){await p.keyboard.press('Space');await p.keyboard.press('Tab');}
+  assert.deepEqual(await p.locator('.chip').evaluateAll(a=>a.slice(0,4).map(e=>e.getAttribute('aria-pressed'))),['true','true','true','false']);
+});
+test('PC 기록 표는 이름이 길고 금액이 커도 옆으로 밀리지 않는다',async()=>{
+  const h=game('a',Date.now()-36e5,['열두글자나되는긴이름임','가나다','라마바']);for(const r of h.rows)Object.assign(r,{b:1e8,f:2e8,p:1e8,amt:7e7,take:13e7,net:3e7});
+  const c=await ctx({viewport:{width:1366,height:768},store:{players:[],hist:[h],cur:null,dirty:false}}),p=await open(c);await p.click('summary');
+  assert(await p.locator('details .hb').evaluate(b=>b.scrollWidth<=b.clientWidth));
+});
+test('정산 표에서 이름이 잘려 두 사람이 똑같이 보이지 않는다',async()=>{
+  const names=['홍길동A','홍길동B','열두글자나되는긴이름임'];
+  for(const width of [320,390,701])for(const f of ['100000','100000000']){
+    const c=await ctx({viewport:{width,height:800},store:{players:names.map((name,i)=>({id:'p'+i,name,on:true,b:f,f})),hist:[],cur:null,dirty:false}}),p=await open(c);
+    assert.deepEqual(await p.locator('#tb .nm').evaluateAll(a=>a.filter(e=>e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent)),[],width+' '+f);await c.close();
+  }
 });
 test('지난해 기록에는 연도가 붙고, 기기를 휴대폰이라고 하지 않는다',async()=>{
   const y=new Date().getFullYear()-1,c=await ctx({viewport:{width:1440,height:900},store:{players:[],hist:[game('a',Date.UTC(y,5,15,12),['가','나','다'])],cur:null,dirty:false}}),p=await open(c);
@@ -159,9 +192,14 @@ test('공유 기록: 빈 줄이나 글자로 된 시각, 금액이 섞여 있어
 test('공유 기록: 서버가 지우지 못한 게임은 되살리지 않고, 알린 뒤 다시 보낸다',async()=>{
   let db=rowsOf(game('g1',Date.now()-36e5,['가','나','다'])),works=false;
   const c=await ctx({srv:q=>{if(works)db=db.filter(r=>!q.del.includes(r.id));return{ok:true,rows:db};}}),p=await open(c);await login(p);
-  await p.click('summary');const d=p.locator('[data-hdel]');await d.click();await d.click();await synced(p);
+  await p.click('summary');const d=p.locator('[data-hdel]');await remove(d);await synced(p);
   assert.equal(await p.locator('details').count(),0);assert.match(await p.textContent('#syncst'),/삭제 1건/);
   works=true;await p.click('#syncbtn');await synced(p);assert.match(await p.textContent('#syncst'),/연결됨/);assert.deepEqual((await state(p)).del,[]);assert.equal(db.length,0);
+});
+test('공유 기록: 인터넷이 끊긴 동안 저장한 게임은 인터넷이 돌아오면 바로 보낸다',async()=>{
+  let db=[],off=false;const c=await ctx({srv:q=>{if(off)return null;db.push(...q.save.flatMap(rowsOf));return{ok:true,rows:db};}}),p=await open(c);await login(p);
+  off=true;await c.setOffline(true);await play(p);await p.click('#save');await synced(p);assert.match(await p.textContent('#syncst'),/인터넷/);assert.equal(db.length,0);
+  off=false;await c.setOffline(false);await p.waitForFunction(()=>/연결됨/.test(document.querySelector('#syncst').textContent),null,{timeout:4000});assert.equal(db.length,3);
 });
 test('공유 기록: 답을 기다리는 사이 비밀번호를 바꾸면 앞의 답이 새 비밀번호를 지우지 않는다',async()=>{
   const g=gate(),c=await ctx({srv:async q=>{if(q.key==='old'){await g.w;return{ok:false,err:'pass'};}return{ok:true,rows:[]};}}),p=await open(c);

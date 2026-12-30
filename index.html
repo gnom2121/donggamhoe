@@ -61,6 +61,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 #t th:first-child,#t td:first-child{text-align:left;padding-left:4px}
 #t td.b,#t td.f{padding:2px 3px}
 .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+/* 긴 이름은 자르지 않고 줄을 바꾼다: 「홍길동A」와 「홍길동B」가 똑같이 보이지 않게. f1에서는 잘리는지 재야 해서 뺀다 */
+#t:not(.f1) .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-height:0}
 #t input{width:100%;height:44px;border:0;border-radius:8px;background:var(--surface-soft);color:var(--ink);padding:0 8px;text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 #t input::placeholder{color:var(--ink-sub);opacity:1;font-weight:400}
 #t input:focus-visible{outline-offset:0;background:var(--surface)}
@@ -198,6 +200,7 @@ button.main:focus-visible{outline:2px solid var(--accent)}
 .day h3{font-size:19px;line-height:1.45}
 .hb th{height:44px}
 .hb td{height:48px}
+.hb td:first-child{white-space:normal;overflow-wrap:anywhere}
 .hb tbody tr:hover td{background:var(--surface-soft)}
 summary{min-height:48px;font-size:16px}
 summary:hover{background:var(--surface-soft)}
@@ -395,11 +398,20 @@ function currentGame(){
 /* ---------- 4. 알림과 창 ---------- */
 function toast(t){const e=$('toast');e.textContent=storageFailed?'이 기기에 저장하지 못했어요':t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2000);}
 /* 창을 열면 뒤 화면은 눌리지 않게 잠그고, 닫으면 누르던 단추로 초점을 돌려준다 */
-let focusBack='';
+let focusBack='',backWatcher=null;
 function toggleModal(id,on){
   if(on){const a=document.activeElement;focusBack=a?.tagName==='BUTTON'?a.id:'';}
   $(id).hidden=!on;document.querySelectorAll('.top,main').forEach(e=>e.inert=on);
   if(!on&&focusBack)$(focusBack)?.focus();
+  backWatcher?.destroy();backWatcher=null;if(on)watchBack();
+}
+function dismissModal(){
+  if(!$('dlg').hidden)$('dno').click();else if(!$('pw').hidden)$('pwno').click();else if(!$('eds').hidden)$('edone').click();
+}
+/* 안드로이드의 「뒤로」는 앱을 나가지 않고 열린 창만 닫는다. 같은 이름이 있어 명단이 닫히지 않으면 다시 기다린다 */
+function watchBack(){
+  if(!window.CloseWatcher)return;
+  backWatcher=new CloseWatcher();backWatcher.onclose=()=>{dismissModal();if(!$('eds').hidden)watchBack();};
 }
 /* 물음 창. yes를 누르면 fn을 실행한다 */
 function ask(t,m,no,yes,fn){$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();}
@@ -408,15 +420,12 @@ $('dyes').onclick=()=>{toggleModal('dlg',false);const f=ask.fn;ask.fn=null;f&&f(
 /* 합계가 맞지 않을 때 쓰는 문구와 물음 */
 const mismatchText=d=>`최종 합계가 최초 합계보다 ${formatNumber(Math.abs(d))}원 ${d>0?'많아요':'적어요'}.`;
 const askMismatch=(q,yes,fn)=>ask('합계가 맞지 않아요',mismatchText(result.mis)+' '+q,'수정하기',yes,fn);
-/* 지우기는 두 번 눌러야 하고, 5초가 지나면 풀린다 */
+/* 지우기는 두 번 눌러야 하고, 5초가 지나면 풀린다. 더블클릭은 한 번 누른 것으로 본다 */
 function confirmTap(t){
-  if(t.dataset.sure==='1')return true;
-  const s=t.textContent;t.dataset.sure='1';t.textContent='정말 삭제';setTimeout(()=>{t.dataset.sure='';t.textContent=s;},5000);return false;
+  if(t.dataset.sure)return Date.now()-t.dataset.sure>400;
+  const s=t.textContent;t.dataset.sure=Date.now();t.textContent='정말 삭제';setTimeout(()=>{t.dataset.sure='';t.textContent=s;},5000);return false;
 }
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape')return;
-  if(!$('dlg').hidden)$('dno').click();else if(!$('pw').hidden)$('pwno').click();else if(!$('eds').hidden)$('edone').click();
-});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismissModal();}});
 
 /* ---------- 5. 정산 표: 그리기와 입력 ---------- */
 const sortPlayers=()=>state.players.sort((a,b)=>byName(a.name,b.name));
@@ -482,12 +491,16 @@ $('chips').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='edopen'){openRoster();return;}
   const p=player(t.dataset.id);if(!p)return;
+  const focused=document.activeElement===t;
   p.on=!p.on;if(p.on&&!p.b)p.b='100000';markEdited();save();renderEntry();
+  if(focused)[...$('chips').children].find(c=>c.dataset.id===p.id)?.focus(); /* 단추를 새로 그려도 글자판으로 이어서 고를 수 있게 */
 });
 $('tb').addEventListener('input',e=>{
   const t=e.target,[k,...rest]=t.id.split('-'),id=rest.join('-');
   const p=player(id);if(!p)return;
   let digits=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
+  /* 「1.5」「15만」「−50」을 붙여 넣거나 말로 넣으면 숫자만 남아 다른 금액이 되므로, 앞의 값을 두고 알린다 */
+  if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원');const old=p[k]?String(p[k]/1000):'';if(digits&&digits!==old){digits=old;t.value=old;}}
   let at=t.selectionStart<t.value.length?t.value.slice(0,t.selectionStart).replace(/\D/g,'').length:-1;
   if(digits.length>6)digits=p[k]?String(p[k]/1000):''; /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
   t.value=digits?formatNumber(digits):'';t.classList.remove('bad');
@@ -739,12 +752,12 @@ $('forget').onclick=()=>ask('비밀번호를 지울까요?','이 기기에서 �
 $('pwin').addEventListener('keydown',e=>{if(e.key==='Enter')$('pwok').click();});
 
 /* ---------- 11. 시작과 갱신 ---------- */
-/* 다시 볼 때와 2분마다: 다른 창과 공유 기록을 받고, 날이 바뀌었으면 새 날짜, 새 게임으로 */
+/* 다시 볼 때, 인터넷이 돌아왔을 때와 2분마다: 다른 창과 공유 기록을 받고, 날이 바뀌었으면 새 날짜, 새 게임으로 */
 function refresh(){
   if(document.visibilityState!=='visible')return;
   pullFromStorage();if(closeStaleGame())renderEntry();else updateEntry();sync();
 }
-document.addEventListener('visibilitychange',refresh);
+document.addEventListener('visibilitychange',refresh);addEventListener('online',refresh);
 addEventListener('storage',e=>{if(e.key===STORE_KEY)pullFromStorage();});
 setInterval(refresh,120000);
 closeStaleGame();renderEntry();renderHistory();checkDuplicateNames();sync();
