@@ -234,6 +234,33 @@ test('이름을 고치다 앱이 꺼져 같은 이름이 남으면, 다시 열 �
   assert(await p.isVisible('#eds'));assert.match(await p.textContent('#toast'),/같은 이름/);
   await p.locator('#el input').nth(1).fill('새이름');await p.click('#edone');assert(await p.isHidden('#eds'));await p.reload();assert(await p.isHidden('#eds'));
 });
+test('오래된 브라우저(사파리 15.3, 크롬 91 이하)에서도 저장을 알리고 지난 기록을 보여 준다',async()=>{
+  const c=await ctx();await c.addInitScript(()=>{delete Array.prototype.at;});const p=await open(c);await play(p);await p.click('#save');
+  assert.match(await p.textContent('#toast'),/저장했어요/);await p.reload();assert.equal(await p.locator('details').count(),1);assert.deepEqual(p.errs,[]);
+});
+test('알림은 글자판에 가려지지 않는다',async()=>{
+  for(const viewport of [{width:390,height:844},{width:844,height:390}]){
+    const c=await ctx({viewport}),p=await open(c);await play(p);await p.evaluate(()=>document.documentElement.style.setProperty('--kb','200px'));
+    await p.locator('input[id^="f-"]').first().fill('1.5');assert(await p.locator('#toast').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight-200),viewport.width+'');
+  }
+});
+/* 다른 창이 저장한 것처럼, 창 b에서 저장 내용을 고쳐 쓴다 */
+const writeFrom=(b,fn,arg)=>b.evaluate(([k,f,a])=>{const s=JSON.parse(localStorage.getItem(k));new Function('s','a','('+f+')(s,a)')(s,a);localStorage.setItem(k,JSON.stringify(s));},[KEY,String(fn),arg]);
+test('다른 창이 게임을 받아 저장해도 치던 금액 칸과 명단은 그대로다',async()=>{
+  const c=await ctx(),a=await open(c),b=await open(c),get=(s,g)=>s.hist.push(g),seen=n=>a.waitForFunction(n=>document.querySelectorAll('details').length===n,n);
+  await play(a);const f=a.locator('input[id^="f-"]').first();await f.click();await a.keyboard.type('1');await writeFrom(b,get,game('g1',Date.now(),['가','나','다']));await seen(1);
+  await a.keyboard.type('20');assert.equal(await f.inputValue(),'120');assert.equal((await state(a)).players.filter(p=>p.f==='120000').length,1);
+  await a.click('#edopen');const n=a.locator('#'+await a.locator('#el input').first().getAttribute('id'));await n.fill('홍');await writeFrom(b,get,game('g2',Date.now(),['가','나','다']));await seen(2);
+  await a.keyboard.type('길동');assert.equal(await n.inputValue(),'홍길동');
+  await writeFrom(b,s=>s.players.push({id:'new',name:'새사람',on:false,b:'100000',f:''}));await a.waitForSelector('#n-new');await a.keyboard.type('A');assert.equal(await n.inputValue(),'홍길동A');
+  await a.locator('#n-new').fill('홍길동A');await a.click('#edone');assert(await a.isVisible('#eds'));await a.locator('#n-new').fill('새사람');await a.click('#edone');assert(await a.isHidden('#eds'));assert.deepEqual(a.errs,[]);
+});
+test('물음 창이 떠 있는 사이 다른 창이 금액을 지우면, 입력을 지우거나 저장했다고 하지 않는다',async()=>{
+  const c=await ctx(),a=await open(c),b=await open(c);await play(a,['150','100','60']);await a.click('#reset');assert(await a.isVisible('#dlg'));
+  await writeFrom(b,s=>{s.players.filter(p=>p.on)[2].f='';});await a.waitForFunction(()=>document.querySelector('#st').textContent==='입력 중');
+  if(await a.isVisible('#dlg'))await a.click('#dyes');
+  assert.equal(await a.locator('input[id^="f-"]').first().inputValue(),'150');assert.doesNotMatch(await a.textContent('#toast'),/저장/);assert.equal((await state(a)).hist.length,0);
+});
 test('Claude에 올리는 사본: 공유 서버와 서비스 워커 없이 열리고, 저장도 된다',async()=>{
   const out=path.join(require('os').tmpdir(),`donggam-copy-${process.pid}.html`);require('child_process').execFileSync('node',[path.join(root,'tools/claude-copy.js'),out]);
   const copy=fs.readFileSync(out,'utf8');fs.unlinkSync(out);assert.doesNotMatch(copy,/script\.google|sw\.js|manifest\.webmanifest/);

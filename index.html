@@ -124,7 +124,7 @@ summary span{font-weight:400;color:var(--ink-sub);margin-left:6px}
 #forget:not([hidden]){display:block}
 .er input{flex:1;height:52px;border:0;border-radius:14px;padding:0 16px;background:var(--surface-soft);font-size:17px}
 #add{width:100%;border-style:dashed;color:var(--ink-sub);margin-top:4px}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px) + var(--kb,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;white-space:nowrap}
 .toast[hidden]{display:none}
 
 /* 휴대폰에서 숫자가 칸에 다 들어가지 않을 때만 쓰는 모양(아래 fitTables가 붙인다). f1: 글자와 여백을 조금 줄임, f2: 한 사람을 두 줄로 */
@@ -210,7 +210,7 @@ summary:hover{background:var(--surface-soft)}
 .box h3{font-size:19px;line-height:1.45}
 .box .btns{display:flex;justify-content:flex-end;margin-top:20px}
 .er input{height:40px;border-radius:8px;padding:0 12px;font-size:16px}
-.toast{bottom:32px;border-radius:8px}
+.toast{bottom:calc(32px + var(--kb,0px));border-radius:8px}
 }
 /* 넓은 PC: 왼쪽에 정산, 오른쪽에 지난 기록 */
 @media (min-width:1100px){
@@ -366,13 +366,19 @@ function save(){
   const t=JSON.stringify(state);
   if(writeBox('localStorage',t)){savedText=t;storageFailed=false;}else if(!storageFailed){storageFailed=true;toast();}
 }
+/* 사람과 금액이 그대로인지 견줄 때 쓴다. 순서는 창마다 다를 수 있어 id로 맞춘다 */
+const playersSignature=()=>JSON.stringify([...state.players].sort((a,b)=>a.id<b.id?-1:1));
 /* 앱을 두 창에서 열어도 서로의 기록을 덮어쓰지 않도록, 다른 창이 저장한 내용을 가져온다 */
 function pullFromStorage(){
   const t=readBox('localStorage');
   if(storageFailed||!t||t===savedText)return;
-  const before=historySignature(),key=state.key;if(!load())return;
-  if(!$('eds').hidden)toggleModal('eds',false);
-  renderEntry();if(historySignature()!==before)renderHistory();if(state.key!==key)sync();
+  const before=historySignature(),players=playersSignature(),key=state.key;if(!load())return;
+  if(playersSignature()===players)updateEntry(); /* 표를 새로 그리면 치던 칸이 사라진다 */
+  else{
+    if(!$('dlg').hidden)toggleModal('dlg',false); /* 바뀌기 전 금액으로 묻던 창 */
+    renderEntry();if(!$('eds').hidden)renderRoster();
+  }
+  if(historySignature()!==before)renderHistory();if(state.key!==key)sync();
 }
 load();
 state.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';}); /* 이름을 고치던 중에 앱이 꺼졌을 때 */
@@ -542,7 +548,7 @@ $('save').onclick=()=>{
 /* 최종 칸을 비우고 저장하지 않은 새 게임 상태로 */
 function clearGame(){state.players.forEach(p=>{p.f='';});closeGame();save();}
 function startNewGame(pre){clearGame();renderEntry();toast((pre||'')+`${currentGame().n}번째 게임 시작`);}
-function saveAndNew(){const n=currentGame().n;saveGame(true);startNewGame(`${n}번째 게임 저장 · `);}
+function saveAndNew(){if(!result)return;const n=currentGame().n;saveGame(true);startNewGame(`${n}번째 게임 저장 · `);}
 $('reset').onclick=()=>{
   const pending=!state.cur||state.dirty;
   if(result&&pending){
@@ -563,9 +569,13 @@ function closeStaleGame(){
 let rosterChanged=false;
 const rosterRow=p=>`<div class="er"><input type="text" id="n-${esc(p.id)}" value="${esc(p.name)}" aria-label="이름"${p.name?'':' placeholder="이름"'} maxlength="12">
   <button type="button" data-del="${esc(p.id)}">삭제</button></div>`;
+/* 다시 그려도 이름을 치던 칸과 커서는 그대로 둔다 */
+function renderRoster(){
+  const {id,selectionEnd:at}=document.activeElement;$('el').innerHTML=state.players.map(rosterRow).join('');
+  const e=$(id);e?.focus();if(at!=null)e?.setSelectionRange(at,at);
+}
 function openRoster(){
-  rosterChanged=false;
-  $('el').innerHTML=state.players.map(rosterRow).join('');
+  rosterChanged=false;renderRoster();
   toggleModal('eds',true);$('edone').focus({preventScroll:true});
 }
 $('el').addEventListener('input',e=>{const p=player(e.target.id.slice(2));if(p){p.name=e.target.value;rosterChanged=rosterChanged||p.on;save();}});
@@ -604,7 +614,7 @@ function tally(games,names=[]){
 /* 기록 표 한 개. heads: 머리글, rows: 줄마다 [딴 돈·잃은 돈, 이름, 나머지 칸...]. 딴 돈·잃은 돈은 마지막 칸에 색을 넣어 보여 준다 */
 const histRow=([net,name,...tds])=>`<tr>${[esc(name),...tds].map(d=>`<td>${d}</td>`).join('')}<td class="${winLoseClass(net)}">${signed(net)}</td></tr>`;
 const histTable=(heads,rows)=>`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(histRow).join('')}</tbody></table>`;
-const totalHTML=days=>`<div class="day all"><h3>전체 누적<small>${esc([...new Set([days[0],days.at(-1)])].map(dayLabel).join(' ~ '))} · ${days.length}일 · ${state.hist.length}게임</small></h3>
+const totalHTML=days=>`<div class="day all"><h3>전체 누적<small>${esc([...new Set([days[0],days[days.length-1]])].map(dayLabel).join(' ~ '))} · ${days.length}일 · ${state.hist.length}게임</small></h3>
   <div class="hb">${histTable(['이름','참석','게임','딴 돈·잃은 돈'],tally(state.hist,state.players.map(p=>p.name)).map(o=>[o.net,o.name,o.days.size+'일',o.n]))}</div></div>`;
 const dayHTML=(k,games,open)=>`<div class="day"><h3>${esc(dayLabel(k))}<small>${games.length}게임</small></h3>
   <div class="hb">${histTable(['하루 합계','게임','딴 돈·잃은 돈'],tally(games).map(o=>[o.net,o.name,o.n]))}</div>
