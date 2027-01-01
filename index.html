@@ -33,7 +33,7 @@ body{margin:0;background:var(--surface-app);color:var(--ink);font:17px/1.5 var(-
 button,input{font:inherit;color:inherit;margin:0}
 button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface);padding:0 14px;font-weight:600;white-space:nowrap}
 button:hover{border-color:var(--line-hover)}
-button:disabled{opacity:.45;cursor:default}
+button:disabled,button[aria-disabled=true]{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 button.main:hover{background:var(--accent-hover)}
@@ -50,7 +50,7 @@ h1{font-size:20px;line-height:1.3;margin:0;font-weight:700}
 .card{background:var(--surface);border-radius:20px;padding:12px;margin-bottom:12px}
 #chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;border:0;border-radius:12px;padding:0 14px;background:var(--surface-soft);color:var(--ink-body);font-size:16px}
-.chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.chip[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .chip.ed{background:var(--surface);border:1px dashed var(--line-mid);color:var(--ink-sub)}
 
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -84,13 +84,14 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .btns button{min-height:54px;border-radius:14px;font-size:18px}
 
 .hist{padding-block:12px max(32px,env(safe-area-inset-bottom,0px))}
-.hist h2{font-size:20px;line-height:1.5;margin:0 4px 4px;font-weight:700}
+.hist h2{font-size:20px;line-height:1.5;margin:0 0 4px;font-weight:700}
 .unit{font-size:15px;font-weight:400;color:var(--ink-sub)}
-.sync{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 4px 12px;font-size:15px;color:var(--ink-sub)}
+.tu{margin:0 6px 6px;text-align:right;line-height:1.25}
+.sync{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;font-size:15px;color:var(--ink-sub)}
 .sync[hidden]{display:none}
 .sync button{flex:none}
 .sync .bad{color:var(--warn);font-weight:600}
-.muted{color:var(--ink-sub);font-size:16px;margin:0 4px}
+.muted{color:var(--ink-sub);font-size:16px;margin:0}
 .day{background:var(--surface);border-radius:20px;padding:16px 0 4px;margin-bottom:12px}
 .day h3{font-size:18px;line-height:1.4;margin:0 16px 4px;font-weight:700}
 .day h3 small{display:block;font-size:15px;font-weight:400;color:var(--ink-sub)}
@@ -128,8 +129,9 @@ summary b{font-size:15px;font-weight:600;color:var(--warn);white-space:nowrap}
 #forget{margin:12px 0 0 auto}
 #forget:not([hidden]){display:block}
 .er input{flex:1;height:52px;border:0;border-radius:14px;padding:0 16px;background:var(--surface-soft);font-size:17px}
+#older{width:100%}
 #add{width:100%;border-style:dashed;color:var(--ink-sub);margin-top:4px}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px) + var(--kb,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px) + var(--kb,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;width:max-content;max-width:calc(100% - 32px);text-align:center;pointer-events:none}
 .toast[hidden]{display:none}
 
 /* 휴대폰에서 숫자가 칸에 다 들어가지 않을 때만 쓰는 모양(아래 fitTables가 붙인다). f1: 글자와 여백을 조금 줄임, f2: 한 사람을 두 줄로 */
@@ -147,7 +149,6 @@ table.f2 thead tr{border-color:var(--line-strong)}
 table.f2 th,table.f2 td,#t.f2 tfoot td{height:auto!important;min-height:28px;line-height:28px;border:0}
 table.f2 tr>:first-child{grid-row:1/3}
 .hb table.f2 td:first-child{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
-table.f2 th br{display:none}
 #t.f2 tfoot tr{border:0}
 .hb table.f2 tr>:nth-child(4):last-child{grid-column:2/4}
 #t.f2 tr{grid-template-columns:20% minmax(0,1fr) minmax(0,1fr)}
@@ -172,19 +173,19 @@ h1{font-size:28px;letter-spacing:-.01em}
 button,.btns button{min-height:40px;border-radius:8px;font-size:16px;font-weight:600}
 button.main{background:var(--surface);border-color:var(--line-strong);color:var(--accent)}
 button.main:hover{background:var(--surface);border-color:var(--accent)}
-button.main:disabled:hover{border-color:var(--line-strong)}
+button.main:disabled:hover,button.main[aria-disabled=true]:hover{border-color:var(--line-strong)}
 button.main:focus-visible{outline:2px solid var(--accent)}
 .hbtn button.tip{color:var(--ink)}
 
 .card{border-radius:0;padding:0;margin:20px 0 0}
 .chip{min-height:36px;border:1px dashed var(--line-mid);border-radius:18px;background:var(--surface);color:var(--ink-sub);font-size:15px}
 .chip:hover{background:var(--surface-soft)}
-.chip[aria-pressed=true]{border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent)}
+.chip[aria-pressed=true]{border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:none}
 .chip.ed{border:1px solid var(--line-strong);border-radius:8px;color:var(--accent)}
 .chip.ed:hover{border-color:var(--accent);background:var(--surface)}
 
+.tu{margin:0 12px}
 #t th{height:44px;padding:0 12px;vertical-align:middle}
-#t th br{display:none}
 #t td{padding:0 12px;color:var(--ink-body)}
 #t th:first-child,#t td:first-child{padding-left:0}
 #t td.b,#t td.f{padding:0 0 0 12px}
@@ -197,10 +198,9 @@ button.main:focus-visible{outline:2px solid var(--accent)}
 #fn b{padding:8px 16px;border-radius:8px;font-size:16px}
 
 .hist{padding:32px 0 0}
-.hist h2{font-size:21px;line-height:1.45;margin:0 0 4px}
-.sync{margin:0 0 12px;min-height:36px}
+.hist h2{font-size:21px;line-height:1.45}
+.sync{min-height:36px}
 .sync button{min-height:36px;padding:0 12px}
-.muted{margin:0}
 .day{border:1px solid var(--line);border-radius:8px}
 .day h3{font-size:19px;line-height:1.45}
 .hb th{height:44px}
@@ -245,18 +245,19 @@ button,.btns button,.chip,.sync button,#t input,.er input{min-height:44px}
 <main class="wrap">
   <section class="card" aria-label="참가자"><div id="chips"></div></section>
   <section class="card" aria-label="정산 표">
+    <p class="unit tu">단위: 천원</p>
     <table id="t">
       <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"></colgroup>
-      <thead><tr><th>이름</th><th>최초 <br>(천원)</th><th>최종 <br>(천원)</th><th>손익 <br>(천원)</th><th>차액 <br>(천원)</th></tr></thead>
+      <thead><tr><th>이름</th><th>최초</th><th>최종</th><th>손익</th><th>차액</th></tr></thead>
       <tbody id="tb"></tbody>
       <tfoot><tr><td>합계</td><td id="sb">0</td><td id="sf">0</td><td id="st" colspan="2"></td></tr></tfoot>
     </table>
     <p id="fn" role="status"></p>
-    <p class="rule">금액 단위: 천원 · 딴 돈의 70%를 내고, 잃은 돈의 70%&#8288;를 돌려받아요(1,000원 단위 올림)</p>
+    <p class="rule">딴 돈의 70%를 내고, 잃은 돈의 70%&#8288;를 돌려받아요(천원 단위로 올림)</p>
   </section>
   <div class="btns"><button id="save" class="main" type="button" disabled>기록 저장</button><button id="reset" type="button">새 게임</button></div>
   <section class="hist" id="hist">
-    <h2>지난 정산 기록 <span class="unit">천원</span></h2>
+    <h2 id="histT" tabindex="-1">지난 정산 기록 <span class="unit">단위: 천원</span></h2>
     <div class="sync" id="sync" hidden><span id="syncst"></span><button id="syncbtn" class="tip" type="button"></button></div>
     <div id="hl"></div>
     <button id="forget" class="tip" type="button" hidden>비밀번호 지우기</button>
@@ -275,7 +276,7 @@ button,.btns button,.chip,.sync button,#t input,.er input{min-height:44px}
 <div class="modal" id="pw" hidden role="dialog" aria-modal="true" aria-labelledby="pwt">
   <div class="box"><h3 id="pwt">모임 비밀번호</h3><p>공유 기록을 보고 저장하려면 모임 비밀번호를 넣어 주세요. 여럿이 쓰는 PC에서는 기억하기를 꺼 주세요.</p>
     <label class="ck"><input type="checkbox" id="pwkeep" checked>이 기기에 기억하기</label>
-    <div class="er"><input type="password" id="pwin" autocomplete="off" aria-label="모임 비밀번호"></div>
+    <div class="er"><input type="password" id="pwin" autocomplete="off" aria-label="모임 비밀번호"><p class="rn" id="pwmsg" role="alert"></p></div>
     <div class="btns"><button id="pwno" type="button">취소</button><button id="pwok" class="main" type="button">연결</button></div></div>
 </div>
 <div role="status"><div class="toast" id="toast" hidden></div></div>
@@ -341,7 +342,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const byName=(a,b)=>String(a).localeCompare(String(b),'ko');
 const formatNumber=n=>Number(n).toLocaleString('ko-KR');
 const parseAmount=s=>s===''||s==null?null:Number(String(s).replace(/\D/g,''));
-const inThousands=n=>formatNumber(n/1000);
+const inThousands=n=>formatNumber(n/1000),thousandWon=n=>inThousands(n)+'천원';
 const signed=n=>(n>0?'+':n<0?'−':'')+inThousands(Math.abs(n));
 const winLoseClass=n=>n>0?'up':n<0?'down':'';
 /* 새벽 6시까지는 전날로 친다 */
@@ -409,7 +410,12 @@ function currentGame(){
 }
 
 /* ---------- 4. 알림과 창 ---------- */
-function toast(t){const e=$('toast');e.textContent=storageFailed?'이 기기에 저장하지 못했어요':t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2000);}
+function toast(t){
+  const e=$('toast');e.textContent=storageFailed?'이 기기에 저장하지 못했어요':t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,4000);
+  /* 저장 단추나 공유 기록 문구와 겹치면 둘 사이(지난 정산 기록 제목)로, 그 자리가 화면 밖이면 단추 위로 옮긴다 */
+  e.style.marginBottom='';const [r,btn,st]=[e,$('save'),$('sync')].map(x=>x.getBoundingClientRect()),hit=x=>r.top<x.bottom&&r.bottom>x.top&&r.left<x.right&&r.right>x.left;
+  if(hit(btn)||hit(st))e.style.marginBottom=r.bottom+8-(st.height&&st.top<r.bottom+76?st.top:btn.top)+'px';
+}
 /* 창을 열면 뒤 화면은 눌리지 않게 잠그고, 닫으면 누르던 단추로 초점을 돌려준다 */
 let focusBack='',backWatcher=null;
 function toggleModal(id,on){
@@ -426,15 +432,15 @@ function watchBack(){
   if(!window.CloseWatcher)return;
   backWatcher=new CloseWatcher();backWatcher.onclose=()=>{dismissModal();if(!$('eds').hidden)watchBack();};
 }
-/* 물음 창. yes를 누르면 fn을 실행한다 */
-function ask(t,m,no,yes,fn){$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();
+/* 물음 창. yes를 누르면 fn을 실행한다. preferNo: no를 권하는 단추로 */
+function ask(t,m,no,yes,fn,preferNo=false){$('dno').classList.toggle('main',preferNo);$('dyes').classList.toggle('main',!preferNo);$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();
   /* 창을 연 더블클릭의 두 번째 누름이 답으로 들어가지 않게 잠깐 막는다 */
   $('dyes').inert=true;setTimeout(()=>$('dyes').inert=false,400);}
 $('dno').onclick=()=>toggleModal('dlg',false);
 $('dyes').onclick=()=>{toggleModal('dlg',false);const f=ask.fn;ask.fn=null;f&&f();};
 /* 합계가 맞지 않을 때 쓰는 문구와 물음 */
-const mismatchText=d=>`최종 합계가 최초 합계보다 ${formatNumber(Math.abs(d))}원 ${d>0?'많아요':'적어요'}.`;
-const askMismatch=(q,yes,fn)=>ask('합계가 맞지 않아요',mismatchText(result.mis)+' '+q,'수정하기',yes,fn);
+const mismatchText=d=>`최종 합계가 최초 합계보다 ${thousandWon(Math.abs(d))} ${d>0?'많아요':'적어요'}.`;
+const askMismatch=(q,yes,fn)=>ask('합계가 맞지 않아요',mismatchText(result.mis)+' '+q,'수정하기',yes,fn,true);
 /* 명단의 「삭제」는 두 번 눌러야 하고, 5초가 지나면 풀린다. 더블클릭은 한 번 누른 것으로 본다. who: 화면 읽기 프로그램이 읽을 이름 */
 function confirmTap(t,who){
   if(t.dataset.sure)return Date.now()-t.dataset.sure>400;
@@ -474,7 +480,7 @@ function inputStatus({enough,filled,valid,big,b,f}){
   else if(!filled)text='입력 중';
   else if(!valid){text='입력 확인';bad=true;warn.push('최초 게임비는 0보다 크게 넣어 주세요.');}
   else if(f!==b){text=`불일치 ${signed(f-b)}`;bad=true;warn.push(mismatchText(f-b)+' 잘못 넣은 칸을 고쳐 주세요.');}
-  if(big)warn.push('1,000만원이 넘는 금액이 있어요. 천원 단위로 넣었는지 확인해 주세요(100 = 10만원).');
+  if(big)warn.push('너무 큰 금액이 있는지 확인해 주세요. 단위가 천원이라 100을 넣으면 10만원이에요.');
   return{text,bad,warn};
 }
 /* 한 사람의 손익과 차액 칸. x: 계산 결과(없으면 —) */
@@ -486,21 +492,21 @@ function showRow(p,x){
 }
 /* 별표 설명: 70%보다 더 내거나 더 받는 돈과 그 까닭. 더 내는 까닭은 돌려줄 돈이 모자란 것과, 공동 꼴등이 똑같이 받게 하려는 것 둘이다 */
 function starNote(x){
-  const even=x.why.reduce((s,[t,a])=>t==='공동 꼴등 균등 맞춤'?s+a:s,0),rest=x.amt-x.base-even,wonText=a=>formatNumber(a)+'원';
-  if(x.p<0)return`남는 돈 ${wonText(rest)}을 더 받아요`;
-  return[rest&&`돌려줄 돈이 모자라 ${wonText(rest)}`,even&&`공동 꼴등이 똑같이 받도록 ${wonText(even)}`].filter(Boolean).join(', ')+'을 더 내요';
+  const even=x.why.reduce((s,[t,a])=>t==='공동 꼴등 균등 맞춤'?s+a:s,0),rest=x.amt-x.base-even;
+  if(x.p<0)return`남는 돈 ${thousandWon(rest)}을 더 받아요`;
+  return[rest&&`돌려줄 돈이 모자라 ${thousandWon(rest)}`,even&&`공동 꼴등이 똑같이 받도록 ${thousandWon(even)}`].filter(Boolean).join(', ')+'을 더 내요';
 }
 /* 저장 단추와 제목 줄: 새 게임, 고치는 중, 저장됨 */
 function showSaveState(ready){
   const step=!state.cur?'new':state.dirty?'edit':'saved',g=currentGame();
-  $('save').disabled=!ready||step==='saved';
+  $('save').disabled=!ready;$('save').setAttribute('aria-disabled',step==='saved'); /* 저장한 뒤 disabled로 막으면 글자판으로 누르던 위치를 잃는다 */
   $('save').textContent={new:'기록 저장',edit:'수정 저장',saved:'저장됨'}[step];
   $('gno').textContent=`${dayLabel(g.k)} · ${g.n}번째 게임${{new:'',edit:' · 수정 중',saved:' · 저장됨'}[step]}`;
 }
 function updateEntry(){
   const on=state.players.filter(p=>p.on),input=checkInput(on),{text,bad,warn}=inputStatus(input);
   result=input.ready?settle(on.map(p=>({id:p.id,name:p.name,b:parseAmount(p.b),f:parseAmount(p.f)}))):null;
-  if(result)warn.push(...result.notes);
+  if(result)warn.push(...result.notes.map(n=>n.replace(',000원','천원')));
   on.forEach((p,i)=>showRow(p,result?.rows[i]));
   $('sb').textContent=inThousands(input.b);$('sf').textContent=inThousands(input.f);
   $('st').textContent=text;$('st').className=bad?'bad':'';
@@ -523,7 +529,7 @@ $('tb').addEventListener('input',e=>{
   /* 「1.5」「15만」「−50」을 붙여 넣거나 말로 넣으면 숫자만 남아 다른 금액이 되므로, 앞의 값을 두고 알린다 */
   if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원');const old=p[k]?String(p[k]/1000):'';if(digits&&digits!==old){digits=old;t.value=old;}}
   let at=t.selectionStart<t.value.length?t.value.slice(0,t.selectionStart).replace(/\D/g,'').length:-1;
-  if(digits.length>6)digits=p[k]?String(p[k]/1000):''; /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
+  if(digits.length>6){digits=p[k]?String(p[k]/1000):'';toast('여섯 자리까지 넣을 수 있어요 · 단위는 천원');} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
   t.value=digits?formatNumber(digits):'';t.classList.remove('bad');
   if(at>=0){let i=0;while(at&&i<t.value.length)if(t.value[i++]!==',')at--;t.setSelectionRange(i,i);} /* 가운데를 고칠 때 커서를 그 자리에 둔다 */
   p[k]=digits?String(Number(digits)*1000):'';
@@ -563,7 +569,7 @@ function saveGame(quiet){
   sync();
 }
 $('save').onclick=()=>{
-  if(!result)return;
+  if(!result||state.cur&&!state.dirty)return;
   if(result.mis)askMismatch('그래도 저장할까요?','그래도 저장',()=>saveGame());else saveGame();
 };
 /* 최종 칸을 비우고 저장하지 않은 새 게임 상태로 */
@@ -575,7 +581,7 @@ $('reset').onclick=()=>{
   if(result&&pending){
     if(result.mis)askMismatch('그래도 저장하고 새 게임을 시작할까요?','저장하고 새 게임',saveAndNew);
     else saveAndNew();
-  }else if(!result&&state.players.some(p=>p.on&&p.f!==''))ask('계산이 끝나지 않았어요','입력이 덜 되어 이번 게임은 저장되지 않아요. 새 게임을 시작할까요?','취소','새 게임 시작',()=>startNewGame());
+  }else if(!result&&state.players.some(p=>p.on&&p.f!==''))ask('계산이 끝나지 않았어요',`입력이 덜 되어 ${state.cur?`고치던 내용은 저장되지 않아요. 앞서 저장한 ${currentGame().n}번째 게임은 그대로 남아요`:'이번 게임은 저장되지 않아요'}. 새 게임을 시작할까요?`,'취소','새 게임 시작',()=>startNewGame());
   else startNewGame();
 };
 /* 저장한 게임을 몇 시간 뒤 다시 열면 그 기록을 고치지 않도록 새 게임으로 */
@@ -609,7 +615,8 @@ $('el').addEventListener('click',e=>{
   const id=e.target.dataset?.del;if(!id)return;
   const p=player(id);if(p?.name.trim()&&!confirmTap(e.target,p.name))return;
   if(p&&p.on)rosterChanged=true;
-  state.players=state.players.filter(p=>p.id!==id);save();e.target.parentElement.remove();
+  state.players=state.players.filter(p=>p.id!==id);save();
+  const row=e.target.parentElement,next=row.nextElementSibling||row.previousElementSibling;row.remove();(next?.querySelector('button')||$('add')).focus({preventScroll:true});
 });
 $('add').onclick=()=>{
   const p={id:'p'+(++lastPlayerId),name:'',on:true,b:DEFAULT_STAKE,f:''};state.players.push(p);rosterChanged=true;save();
@@ -649,6 +656,7 @@ const dayHTML=(k,games,open)=>`<div class="day"><h3>${esc(dayLabel(k))}<small>${
 const gameHTML=(h,no,open)=>{const mis=sumOf(h.rows,'f')-sumOf(h.rows,'b');return`<details data-id="${esc(h.id)}"${open?' open':''}><summary>${no}번째 게임<span>${esc(timeLabel(startedAt(h)))} · ${h.rows.length}명${mis?` <b>불일치 ${signed(mis)}</b>`:''}</span></summary>
   <div class="hb">${histTable(['이름','최초','최종','차액','딴·잃은 돈'],[...h.rows].sort((a,b)=>byName(a.name,b.name)).map(x=>[netOf(x),x.name,inThousands(x.b),inThousands(x.f),payText(x)]))}
   <div class="act"><button type="button" id="del-${esc(h.id)}" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`;};
+let shownDays=5; /* 화면에 펴 둔 날 수. 전체 누적은 모든 날을 더한다 */
 function renderHistory(){
   if(!state.hist.length){
     const shared=SYNC_URL&&password();
@@ -656,17 +664,22 @@ function renderHistory(){
   }
   const open=new Set([...$('hl').querySelectorAll('details[open]')].map(d=>d.dataset.id)),byDay={};
   for(const h of [...state.hist].sort((a,b)=>startedAt(a)-startedAt(b)))(byDay[dayKey(startedAt(h))]??=[]).push(h);
-  const days=Object.keys(byDay).sort();
-  $('hl').innerHTML=totalHTML(days)+[...days].reverse().map(k=>dayHTML(k,byDay[k],open)).join('');
+  const days=Object.keys(byDay).sort(),hidden=days.length-shownDays;
+  $('hl').innerHTML=totalHTML(days)+days.slice(-shownDays).reverse().map(k=>dayHTML(k,byDay[k],open)).join('')+(hidden>0?`<button type="button" id="older" class="tip">이전 날짜 더 보기(${hidden}일 남음)</button>`:'');
   fitHistory();
 }
 $('hl').addEventListener('click',e=>{
+  if(e.target.id==='older'){ /* 새로 나온 첫 날부터 이어서 읽게 */
+    const n=shownDays;shownDays+=10;renderHistory();
+    const d=$('hl').querySelectorAll('.day:not(.all) h3')[n];d.tabIndex=-1;d.focus({preventScroll:true});return;
+  }
   const id=e.target.dataset?.hdel;if(!id)return;
   const h=state.hist.find(x=>x.id===id);if(!h)return;
   ask(`${gameNo(h)}번째 게임을 삭제할까요?`,`${dayLabel(dayKey(startedAt(h)))} 기록이에요. ${h.s||password()?'모임의 공유 기록에서도 사라지고':'지우면'} 되돌릴 수 없어요.`,'취소','삭제',()=>{
     (state.del??=[]).includes(id)||state.del.push(id); /* 올리는 중이던 기록도 서버에서 지우도록 항상 보낸다 */
+    const games=()=>[...$('hl').querySelectorAll('summary')],at=games().findIndex(s=>s.parentElement.dataset.id===id);
     state.hist=state.hist.filter(x=>x.id!==id);if(state.cur===id)closeGame();
-    save();renderHistory();updateEntry();toast('기록을 삭제했어요');sync();
+    save();renderHistory();updateEntry();(games()[at]||games()[at-1]||$('histT')).focus({preventScroll:true});toast('기록을 삭제했어요');sync();
   });
 });
 $('toHist').onclick=()=>$('hist').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
@@ -785,14 +798,15 @@ async function sync(){
 }
 $('syncbtn').onclick=()=>{
   if(password()){sync();return;}
-  $('pwin').value='';$('pwkeep').checked=true;toggleModal('pw',true);$('pwin').focus();
+  $('pwin').value=$('pwmsg').textContent='';$('pwkeep').checked=true;toggleModal('pw',true);$('pwin').focus();
 };
 $('pwno').onclick=()=>toggleModal('pw',false);
 $('pwok').onclick=()=>{
-  const v=$('pwin').value.trim();if(!v)return;
+  const v=$('pwin').value.trim();if(!v){$('pwmsg').textContent='비밀번호를 넣어 주세요';$('pwin').focus();return;}
   setPassword(v,$('pwkeep').checked);passwordRejected=false;toggleModal('pw',false);sync();
 };
-$('forget').onclick=()=>ask('비밀번호를 지울까요?','이 기기에서 공유 기록 연결이 끊겨요. 지난 기록은 이 기기에 남고, 비밀번호를 다시 넣으면 연결돼요.','취소','비밀번호 지우기',()=>{setPassword('');sync();});
+$('forget').onclick=()=>ask('비밀번호를 지울까요?','이 기기에서 공유 기록 연결이 끊겨요. 지난 기록은 이 기기에 남고, 비밀번호를 다시 넣으면 연결돼요.','취소','비밀번호 지우기',()=>{setPassword('');sync();$('syncbtn').focus({preventScroll:true});});
+$('pwin').oninput=()=>{$('pwmsg').textContent='';};
 $('pwin').addEventListener('keydown',e=>{if(e.key==='Enter')$('pwok').click();});
 
 /* ---------- 11. 시작과 갱신 ---------- */

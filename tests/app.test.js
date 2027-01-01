@@ -107,7 +107,7 @@ test('비밀번호가 틀리면 기록은 두고 비밀번호만 다시 묻는�
 test('금액: 가운데를 고쳐도 커서가 제자리이고, 여섯 자리를 넘으면 잘라 넣지 않는다',async()=>{
   const c=await ctx(),p=await open(c);await play(p);const i=p.locator('input[id^="b-"]').nth(0);
   await i.fill('1234');await i.evaluate(e=>e.setSelectionRange(3,3));await p.keyboard.type('56');assert.equal(await i.inputValue(),'125,634');
-  await i.fill('1000000');assert.equal(await i.inputValue(),'125,634');
+  await i.fill('1000000');assert.equal(await i.inputValue(),'125,634');assert.match(await p.innerText('#toast'),/여섯 자리까지/);
 });
 test('명단: 같은 이름 둘은 막고, 특별한 이름도 기록이 깨지지 않는다',async()=>{
   const c=await ctx(),p=await open(c),add=async n=>{await p.click('#add');await p.keyboard.type(n);};
@@ -148,13 +148,59 @@ test('정산 표: 냄과 받음으로 쓰고 차액만 굵게, 합계가 틀리�
   const c=await ctx(),p=await open(c),x=p.locator('#tb .x b'),gray='rgb(86, 96, 114)';await play(p);
   assert.equal((await look(x.nth(0),'::before')).text,'"냄 "');assert.equal((await look(x.nth(2),'::before')).text,'"받음 "');
   const ok=await look(x.nth(0));assert.equal(ok.bold,'700');assert.notEqual(ok.color,gray);assert.equal((await look(p.locator('#tb td:nth-child(4)').first())).bold,'400');
-  await p.locator('input[id^="f-"]').nth(1).fill('130');const bad=await look(x.nth(0));assert.equal(bad.bold,'400');assert.equal(bad.color,gray);assert.match(await p.textContent('#fn'),/30,000원 많아요\. 잘못 넣은 칸을 고쳐/);
+  await p.locator('input[id^="f-"]').nth(1).fill('130');const bad=await look(x.nth(0));assert.equal(bad.bold,'400');assert.equal(bad.color,gray);assert.match(await p.textContent('#fn'),/30천원 많아요\. 잘못 넣은 칸을 고쳐/);
   await p.locator('input[id^="f-"]').nth(1).fill('100');assert.deepEqual(await look(x.nth(0)),ok);
+});
+test('단위는 표 위에 한 번만 적고, 안내문도 표와 같은 천원으로 쓴다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p,['150','120','60']);const t=await p.innerText('section[aria-label="정산 표"]');
+  assert.equal(t.match(/단위: 천원/g).length,1);assert.doesNotMatch(t,/\d원|\(천원\)/);await play(p,['200','200','200']);assert.match(await p.textContent('#fn'),/남는 210천원을/);
+});
+test('알림은 저장 단추와 공유 기록 문구를 가리지 않고, 4초 동안 보인다',async()=>{
+  let moved=0,p;
+  for(const height of [844,780,667]){const c=await ctx({viewport:{width:390,height}});p=await open(c);
+  for(const f of [['150','100','50'],['150','100','50','100'],['150','100','50','100','100'],['150','100','50','100','100','100'],['150','100','50','100','100','100','100']]){
+    await play(p,f);await p.click('#save');assert(await p.isVisible('#toast'));
+    const [hit,up]=await p.evaluate(()=>{const [a,...bs]=['toast','sync','save'].map(i=>document.getElementById(i).getBoundingClientRect());return[a.top<0||a.bottom>innerHeight||bs.some(b=>a.top<b.bottom&&a.bottom>b.top),!!document.getElementById('toast').style.marginBottom];});assert(!hit,height+' '+f.length+'명');moved+=up;
+    await p.click('#reset');
+  }}
+  assert(moved>0);await p.waitForTimeout(3000);assert(await p.isVisible('#toast'));await p.waitForSelector('#toast',{state:'hidden',timeout:2000});
+});
+test('물음 창: 합계가 틀리면 「수정하기」를 권하고, 고치던 게임은 앞서 저장한 것이 남는다고 알린다',async()=>{
+  const c=await ctx(),p=await open(c),main=()=>p.locator('#dlg .main').textContent(),F=p.locator('input[id^="f-"]');
+  await play(p,['150','120','60']);await p.click('#save');assert.equal(await main(),'수정하기');await p.click('#dno');
+  await F.nth(2).fill('');await p.click('#reset');assert.equal(await main(),'새 게임 시작');assert.match(await p.textContent('#dlgm'),/이번 게임은 저장되지 않아요/);await p.click('#dno');
+  await play(p);await p.click('#save');await F.nth(0).fill('');await p.click('#reset');assert.match(await p.textContent('#dlgm'),/앞서 저장한 1번째 게임은 그대로 남아요/);await p.click('#dyes');assert.equal((await state(p)).hist[0].rows[0].f,150000);
+});
+test('비밀번호를 비우고 「연결」을 누르면 넣으라고 알린다',async()=>{
+  const c=await ctx(),p=await open(c);await p.click('#syncbtn');await p.click('#pwok');assert(await p.isVisible('#pw'));assert.equal(await p.innerText('#pwmsg'),'비밀번호를 넣어 주세요');assert.equal(await p.evaluate(()=>document.activeElement.id),'pwin');
+  await p.keyboard.type('x');assert(await p.isHidden('#pwmsg'));await p.fill('#pwin','');await p.keyboard.press('Enter');assert(await p.isVisible('#pwmsg'));await p.click('#pwno');await p.click('#syncbtn');assert(await p.isHidden('#pwmsg'));
+});
+test('지난 기록: 최근 5일만 펴 두고 나머지는 단추로 더 본다. 누적은 모든 날을 더한다',async()=>{
+  const hist=Array.from({length:17},(_,i)=>game('g'+i,Date.now()-i*864e5,['가','나','다'])),c=await ctx({store:{players:[],hist,cur:null,dirty:false}}),p=await open(c),days=()=>p.locator('.day:not(.all)').count();
+  assert.equal(await days(),5);assert.match(await p.textContent('.day.all'),/17일 · 17게임/);assert.match(await p.textContent('#older'),/12일 남음/);
+  await p.click('#older');assert.equal(await days(),15);assert.equal(await p.evaluate(()=>[...document.querySelectorAll('.day:not(.all) h3')].indexOf(document.activeElement)),5);
+  await p.click('#older');assert.equal(await days(),17);assert.equal(await p.locator('#older').count(),0);assert.deepEqual(p.errs,[]);
+});
+test('글자판으로 저장하거나 지운 뒤에도 그 자리에서 이어 간다',async()=>{
+  const c=await ctx({viewport:{width:1280,height:800}}),p=await open(c),at=()=>p.evaluate(()=>{const e=document.activeElement;return e.id||e.closest('details')?.dataset.id||e.closest('.er')?.querySelector('input').value||e.tagName;});
+  const yes=async()=>{await p.keyboard.press('Enter');await p.waitForTimeout(450);await p.keyboard.press('Tab');await p.keyboard.press('Enter');};
+  await play(p);await p.focus('#save');await p.keyboard.press('Enter');assert.equal(await at(),'save');assert.equal(await p.textContent('#save'),'저장됨');
+  const t=(await state(p)).hist[0].t;await p.keyboard.press('Enter');assert.equal((await state(p)).hist[0].t,t);assert.equal((await state(p)).hist.length,1);
+  await p.click('#reset');await play(p);await p.click('#save');const [second,first]=(await state(p)).hist.map(h=>h.id);
+  for(const s of await p.locator('summary').all())await s.click();
+  await p.locator('[data-hdel]').first().focus();await yes();assert.deepEqual((await state(p)).hist.map(h=>h.id),[second]);assert.equal(await at(),second);
+  await p.locator('[data-hdel]').focus();await yes();assert.equal(await at(),'histT');
+  await p.click('#edopen');const names=await p.locator('#el input').evaluateAll(a=>a.map(e=>e.value)),d=p.locator('#el button').first();await d.focus();await p.keyboard.press('Enter');await p.waitForTimeout(450);await p.keyboard.press('Enter');assert.equal(await p.locator('#el .er').count(),names.length-1);assert.equal(await at(),names[1]);
+});
+test('휴대폰: 고른 이름은 옅은 바탕으로, 제목과 단추는 양쪽 끝 줄에 맞춘다',async()=>{
+  const c=await ctx(),p=await open(c);await p.locator('.chip').first().click();await p.mouse.move(0,0);
+  assert.equal(await p.locator('.chip').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(233, 240, 249)');
+  const x=await p.evaluate(()=>{const r=q=>document.querySelector(q).getBoundingClientRect();return[r('h1').left,r('#histT').left,r('#syncst').left,r('.card').left,390-r('#toHist').right,390-r('#syncbtn').right];});assert.deepEqual(x,Array(6).fill(16));
 });
 test('정산 표: 70% 규칙을 적어 두고, 별표는 한 사람씩 쉬운 말로 설명한다',async()=>{
   const c=await ctx(),p=await open(c),notes=()=>p.locator('#fn span').allTextContents().then(a=>a.map(t=>t.replace(/^\* .*: /,'')));
   assert.match(await p.textContent('.rule'),/70%/);
-  for(const [f,want] of [[['199','67','67','67'],['돌려줄 돈이 모자라 2,000원을 더 내요']],[['1','133','133','133'],['남는 돈 2,000원을 더 받아요']],[['151','149','50','50'],['공동 꼴등이 똑같이 받도록 1,000원을 더 내요','남는 돈 1,000원을 더 받아요','남는 돈 1,000원을 더 받아요']]]){await play(p,f);assert.deepEqual(await notes(),want);}
+  for(const [f,want] of [[['199','67','67','67'],['돌려줄 돈이 모자라 2천원을 더 내요']],[['1','133','133','133'],['남는 돈 2천원을 더 받아요']],[['151','149','50','50'],['공동 꼴등이 똑같이 받도록 1천원을 더 내요','남는 돈 1천원을 더 받아요','남는 돈 1천원을 더 받아요']]]){await play(p,f);assert.deepEqual(await notes(),want);}
 });
 test('지난 기록: 낸 돈과 받은 돈을 보여 주고, 합계가 틀린 게임에는 표시한다',async()=>{
   const c=await ctx(),p=await open(c),g=p.locator('details');await play(p);await p.click('#save');await p.click('#reset');await play(p,['150','120','60']);await p.click('#save');await p.click('#dyes');
