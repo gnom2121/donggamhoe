@@ -65,18 +65,20 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 #t:not(.f1) .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-height:0}
 #t input{width:100%;height:44px;border:0;border-radius:8px;background:var(--surface-soft);color:var(--ink);padding:0 8px;text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 #t input::placeholder{color:var(--ink-sub);opacity:1;font-weight:400}
+#t input:placeholder-shown:not(:focus){box-shadow:inset 0 0 0 1px var(--ink-sub)} /* 아직 채우지 않은 칸 */
 #t input:focus-visible{outline-offset:0;background:var(--surface)}
 #t input.bad{background:var(--warn-soft);color:var(--warn)}
-.pl{font-weight:700}
 .x b{font-weight:700}
-.x b.up::before{content:"내 ";font-size:15px;font-weight:400;color:var(--ink-sub)}
-.x b.down::before{content:"받 ";font-size:15px;font-weight:400;color:var(--ink-sub)}
+.x b.up::before{content:"냄 "}.x b.down::before{content:"받음 "}
+.x b::before{font-size:15px;font-weight:600;color:var(--ink-body)}
+.x b.dim,.x b.dim::before{font-weight:400;color:var(--ink-sub)} /* 합계가 맞지 않아 아직 믿을 수 없는 금액 */
 .up{color:var(--win)}.down{color:var(--lose)}
 #t tfoot td{height:44px;font-weight:700;border-bottom:0;border-top:1px solid var(--line-strong)}
 #st{font-size:15px;color:var(--ink-sub)}
 #st.bad{color:var(--warn)}
 .empty td{text-align:center!important;color:var(--ink-sub);height:88px!important;white-space:normal!important}
-#fn{font-size:15px;color:var(--ink-sub);margin:8px 4px 0}
+#fn,.rule{font-size:15px;color:var(--ink-sub);margin:8px 4px 0}
+#fn span{display:block}
 #fn b{display:block;margin-bottom:6px;padding:8px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-weight:600}
 .btns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;margin-bottom:12px}
 .btns button{min-height:54px;border-radius:14px;font-size:18px}
@@ -106,6 +108,7 @@ summary::-webkit-details-marker{display:none}
 summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--ink-sub);border-bottom:2px solid var(--ink-sub);transform:translateY(-2px) rotate(45deg)}
 details[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 summary span{font-weight:400;color:var(--ink-sub);margin-left:6px}
+summary b{font-size:15px;font-weight:600;color:var(--warn);white-space:nowrap}
 
 /* 휴대폰: 창이 아래에서 올라온다. --kb는 글자판 높이(아래 스크립트가 넣는다)라 글자판이 창을 가리지 않는다 */
 .modal{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;padding:0 0 var(--kb,0px);z-index:9}
@@ -117,7 +120,9 @@ summary span{font-weight:400;color:var(--ink-sub);margin-left:6px}
 .box p{margin:0 0 16px;color:var(--ink-body)}
 .box .btns{grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:16px 0 0}
 .box .btns.one{grid-template-columns:minmax(0,1fr)}
-.er{display:flex;gap:8px;margin-bottom:8px}
+.er{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.er .rn{flex:0 0 100%;margin:0;font-size:15px;color:var(--warn)}
+.er .rn:empty{display:none}
 .ck{display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;cursor:pointer}
 .ck input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
 #forget{margin:12px 0 0 auto}
@@ -188,7 +193,7 @@ button.main:focus-visible{outline:2px solid var(--accent)}
 #t tfoot td{height:48px}
 #t #st{color:var(--ink-sub)}#t #st.bad{color:var(--warn)}
 #t td.up{color:var(--win)}#t td.down{color:var(--lose)}
-#fn{margin:12px 0 0}
+#fn,.rule{margin:12px 0 0}
 #fn b{padding:8px 16px;border-radius:8px;font-size:16px}
 
 .hist{padding:32px 0 0}
@@ -247,6 +252,7 @@ button,.btns button,.chip,.sync button,#t input,.er input{min-height:44px}
       <tfoot><tr><td>합계</td><td id="sb">0</td><td id="sf">0</td><td id="st" colspan="2"></td></tr></tfoot>
     </table>
     <p id="fn" role="status"></p>
+    <p class="rule">금액 단위: 천원 · 딴 돈의 70%를 내고, 잃은 돈의 70%&#8288;를 돌려받아요(1,000원 단위 올림)</p>
   </section>
   <div class="btns"><button id="save" class="main" type="button" disabled>기록 저장</button><button id="reset" type="button">새 게임</button></div>
   <section class="hist" id="hist">
@@ -272,7 +278,7 @@ button,.btns button,.chip,.sync button,#t input,.er input{min-height:44px}
     <div class="er"><input type="password" id="pwin" autocomplete="off" aria-label="모임 비밀번호"></div>
     <div class="btns"><button id="pwno" type="button">취소</button><button id="pwok" class="main" type="button">연결</button></div></div>
 </div>
-<div class="toast" id="toast" hidden></div>
+<div role="status"><div class="toast" id="toast" hidden></div></div>
 
 <script id="calc">
 /* 정산 계산: 금액은 원 단위로 받고, 안에서는 1,000원 단위 정수로 셈한다.
@@ -326,6 +332,7 @@ function won(k){return (k*1000).toLocaleString('ko-KR')+'원';}
 const STORE_KEY='cg-settle-v1',DEFAULT_NAMES=['김XX','양XX','원XX','유XX','이XX','장XX','최XX'];
 /* 공유 기록 서버(구글 시트에 딸린 Apps Script). 비우면 이 기기에만 저장한다 */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbzVt-1UNqwy2aJGmIj1CkDY4h8lfXRpdzvckLiLdZ1u3DUxzbVVNTw6yitQ0Yz_FvAIaA/exec';
+const DEFAULT_STAKE='100000'; /* 최초 게임비의 기본값 */
 const BIG_AMOUNT=1e7; /* 1,000만원 이상이면 천원 단위를 잘못 넣었는지 확인 */
 const STALE_AFTER=4*36e5; /* 저장한 뒤 4시간이 지나 다시 열면 새 게임으로 */
 /* 글자와 숫자. 금액은 원 단위로 다루고 화면에는 천원 단위로 보여 준다 */
@@ -348,7 +355,7 @@ const timeLabel=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute
    hist: {id, c(시작 시각), t(저장 시각), s(1이면 서버에 있음), o(1이면 고치기 전에 서버에 있었음), mis(합계 차이),
           rows: {name, b, f, p(손익), amt(차액), take(총액), net(딴 돈·잃은 돈)}}
    key: 기억한 비밀번호   del: 서버에서 지울 기록의 id */
-let state={players:DEFAULT_NAMES.map((n,i)=>({id:'p'+i,name:n,on:false,b:'100000',f:''})),hist:[],cur:null,dirty:false};
+let state={players:DEFAULT_NAMES.map((n,i)=>({id:'p'+i,name:n,on:false,b:DEFAULT_STAKE,f:''})),hist:[],cur:null,dirty:false};
 let lastPlayerId=Date.now(),result=null; /* result: 지금 표의 계산 결과. 입력이 덜 됐으면 null */
 /* 저장소가 막힌 브라우저에서는 빈 것으로 읽고, 쓰지 못하면 false를 돌려준다. box: localStorage 또는 sessionStorage */
 const readBox=box=>{try{return window[box].getItem(STORE_KEY);}catch{return null;}};
@@ -381,7 +388,7 @@ function pullFromStorage(){
   if(historySignature()!==before)renderHistory();if(state.key!==key)sync();
 }
 load();
-state.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';}); /* 이름을 고치던 중에 앱이 꺼졌을 때 */
+state.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';p.b||=DEFAULT_STAKE;}); /* 이름이나 최초 금액을 고치던 중에 앱이 꺼졌을 때 */
 
 /* ---------- 3. 게임: 계산, 기록 모양, 번호 ---------- */
 const player=id=>state.players.find(p=>p.id===id);
@@ -420,16 +427,19 @@ function watchBack(){
   backWatcher=new CloseWatcher();backWatcher.onclose=()=>{dismissModal();if(!$('eds').hidden)watchBack();};
 }
 /* 물음 창. yes를 누르면 fn을 실행한다 */
-function ask(t,m,no,yes,fn){$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();}
+function ask(t,m,no,yes,fn){$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();
+  /* 창을 연 더블클릭의 두 번째 누름이 답으로 들어가지 않게 잠깐 막는다 */
+  $('dyes').inert=true;setTimeout(()=>$('dyes').inert=false,400);}
 $('dno').onclick=()=>toggleModal('dlg',false);
 $('dyes').onclick=()=>{toggleModal('dlg',false);const f=ask.fn;ask.fn=null;f&&f();};
 /* 합계가 맞지 않을 때 쓰는 문구와 물음 */
 const mismatchText=d=>`최종 합계가 최초 합계보다 ${formatNumber(Math.abs(d))}원 ${d>0?'많아요':'적어요'}.`;
 const askMismatch=(q,yes,fn)=>ask('합계가 맞지 않아요',mismatchText(result.mis)+' '+q,'수정하기',yes,fn);
-/* 지우기는 두 번 눌러야 하고, 5초가 지나면 풀린다. 더블클릭은 한 번 누른 것으로 본다 */
-function confirmTap(t){
+/* 명단의 「삭제」는 두 번 눌러야 하고, 5초가 지나면 풀린다. 더블클릭은 한 번 누른 것으로 본다. who: 화면 읽기 프로그램이 읽을 이름 */
+function confirmTap(t,who){
   if(t.dataset.sure)return Date.now()-t.dataset.sure>400;
-  const s=t.textContent;t.dataset.sure=Date.now();t.textContent='정말 삭제';setTimeout(()=>{t.dataset.sure='';t.textContent=s;},5000);return false;
+  const set=(text,sure)=>{t.textContent=text;t.setAttribute('aria-label',who+' '+text);t.dataset.sure=sure;};
+  set('정말 삭제',Date.now());setTimeout(()=>set('삭제',''),5000);return false;
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismissModal();}});
 
@@ -444,8 +454,8 @@ function renderEntry(){
   $('tb').innerHTML=on.length?on.map(p=>`<tr id="r-${esc(p.id)}">
     <td class="nm">${esc(p.name)}</td>
     ${amountCell(p,'b','최초',' placeholder="100"')}
-    ${amountCell(p,'f','최종','')}
-    <td class="pl" id="d-${esc(p.id)}"></td>
+    ${amountCell(p,'f','최종',' placeholder=" "')}
+    <td id="d-${esc(p.id)}"></td>
     <td class="x"><b id="x-${esc(p.id)}">—</b></td></tr>`).join('')
     :'<tr class="empty"><td colspan="5">위에서 참가자를 3명 이상 골라 주세요</td></tr>';
   updateEntry();
@@ -463,7 +473,7 @@ function inputStatus({enough,filled,valid,big,b,f}){
   if(!enough)text='3명 이상';
   else if(!filled)text='입력 중';
   else if(!valid){text='입력 확인';bad=true;warn.push('최초 게임비는 0보다 크게 넣어 주세요.');}
-  else if(f!==b){text=`불일치 ${signed(f-b)}`;bad=true;warn.push(mismatchText(f-b));}
+  else if(f!==b){text=`불일치 ${signed(f-b)}`;bad=true;warn.push(mismatchText(f-b)+' 잘못 넣은 칸을 고쳐 주세요.');}
   if(big)warn.push('1,000만원이 넘는 금액이 있어요. 천원 단위로 넣었는지 확인해 주세요(100 = 10만원).');
   return{text,bad,warn};
 }
@@ -471,8 +481,14 @@ function inputStatus({enough,filled,valid,big,b,f}){
 function showRow(p,x){
   const b=parseAmount(p.b),f=parseAmount(p.f),pl=b!=null&&f!=null?f-b:null,d=$('d-'+p.id),amt=$('x-'+p.id);
   if(!d)return;
-  d.textContent=pl==null?'':signed(pl);d.className='pl '+(pl==null?'':winLoseClass(pl));
-  amt.textContent=!x?'—':(x.p===0?'0':inThousands(x.amt))+(x.why.length?'*':'');amt.className=x?winLoseClass(x.p):'';
+  d.textContent=pl==null?'':signed(pl);d.className=pl==null?'':winLoseClass(pl);
+  amt.textContent=!x?'—':(x.p===0?'0':inThousands(x.amt))+(x.why.length?'*':'');amt.className=x?winLoseClass(x.p)+(result.mis?' dim':''):'';
+}
+/* 별표 설명: 70%보다 더 내거나 더 받는 돈과 그 까닭. 더 내는 까닭은 돌려줄 돈이 모자란 것과, 공동 꼴등이 똑같이 받게 하려는 것 둘이다 */
+function starNote(x){
+  const even=x.why.reduce((s,[t,a])=>t==='공동 꼴등 균등 맞춤'?s+a:s,0),rest=x.amt-x.base-even,wonText=a=>formatNumber(a)+'원';
+  if(x.p<0)return`남는 돈 ${wonText(rest)}을 더 받아요`;
+  return[rest&&`돌려줄 돈이 모자라 ${wonText(rest)}`,even&&`공동 꼴등이 똑같이 받도록 ${wonText(even)}`].filter(Boolean).join(', ')+'을 더 내요';
 }
 /* 저장 단추와 제목 줄: 새 게임, 고치는 중, 저장됨 */
 function showSaveState(ready){
@@ -488,8 +504,7 @@ function updateEntry(){
   on.forEach((p,i)=>showRow(p,result?.rows[i]));
   $('sb').textContent=inThousands(input.b);$('sf').textContent=inThousands(input.f);
   $('st').textContent=text;$('st').className=bad?'bad':'';
-  const notes=(result?.rows??[]).filter(x=>x.why.length).map(x=>`${esc(x.name)} ${x.why.map(([t,a])=>`${t} +${formatNumber(a)}원`).join(', ')}`);
-  $('fn').innerHTML=(warn.length?`<b>${esc(warn.join(' '))}</b>`:'')+(notes.length?'* '+notes.join(' · ')+' · ':'')+'금액 단위: 천원';
+  $('fn').innerHTML=(warn.length?`<b>${esc(warn.join(' '))}</b>`:'')+(result?.rows??[]).filter(x=>x.why.length).map(x=>`<span>* ${esc(x.name)}: ${starNote(x)}</span>`).join('');
   showSaveState(input.ready);
   fitTables([$('t')]);
 }
@@ -498,7 +513,7 @@ $('chips').addEventListener('click',e=>{
   if(t.id==='edopen'){openRoster();return;}
   const p=player(t.dataset.id);if(!p)return;
   const focused=document.activeElement===t;
-  p.on=!p.on;if(p.on&&!p.b)p.b='100000';markEdited();save();renderEntry();
+  p.on=!p.on;if(p.on&&!p.b)p.b=DEFAULT_STAKE;markEdited();save();renderEntry();
   if(focused)[...$('chips').children].find(c=>c.dataset.id===p.id)?.focus(); /* 단추를 새로 그려도 글자판으로 이어서 고를 수 있게 */
 });
 $('tb').addEventListener('input',e=>{
@@ -519,14 +534,20 @@ $('tb').addEventListener('change',e=>{
   const v=parseAmount(t.value);if(v==null)return;const w=v*1000;
   t.classList.toggle('bad',(t.id[0]==='b'&&w===0)||w>=BIG_AMOUNT);
 });
+/* 비운 최초 칸은 나갈 때 기본값으로 채운다: 흐린 「100」이 들어 있는 금액처럼 보인다 */
+$('tb').addEventListener('focusout',e=>{
+  const t=e.target,p=t.id[0]==='b'&&!t.value&&player(t.id.slice(2));if(!p||p.b)return;
+  p.b=DEFAULT_STAKE;t.value=inThousands(p.b);updateEntry();save();
+});
 /* 칸을 누르면 들어 있던 숫자를 골라 둔다: 새로 치면 바로 바뀌고, 이어 쓰지 않는다 */
 $('tb').addEventListener('focusin',e=>{const t=e.target,v=t.value;if(t.tagName!=='INPUT'||!v)return;try{t.select();}catch{}setTimeout(()=>{if(t.value===v&&document.activeElement===t)try{t.select();}catch{}},0);});
 $('tb').addEventListener('keydown',e=>{
-  if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;
-  e.preventDefault();const all=[...$('tb').querySelectorAll('input')],i=all.indexOf(e.target);
-  /* 최종 칸을 차례로: 최초는 보통 같아서 최종끼리 이어 간다 */
-  const fs=all.filter(x=>x.id[0]===e.target.id[0]),j=fs.indexOf(e.target);
-  (fs[j+1]||all[i+1])?.focus();if(!fs[j+1]&&!all[i+1])e.target.blur();
+  const t=e.target,tab=e.key==='Tab'&&!e.shiftKey&&t.id[0]==='f';if(!tab&&e.key!=='Enter'||t.tagName!=='INPUT')return;
+  const all=[...$('tb').querySelectorAll('input')],i=all.indexOf(t);
+  /* 최종 칸을 차례로: 최초는 보통 같아서 최종끼리 이어 간다. Tab도 같다(최초로는 Shift+Tab). 마지막 칸의 Tab은 표를 나간다 */
+  const fs=all.filter(x=>x.id[0]===t.id[0]),j=fs.indexOf(t);if(tab&&!fs[j+1])return;
+  e.preventDefault();
+  (fs[j+1]||all[i+1])?.focus();if(!fs[j+1]&&!all[i+1])t.blur();
 });
 
 /* ---------- 6. 저장과 새 게임 ---------- */
@@ -566,27 +587,32 @@ function closeStaleGame(){
 }
 
 /* ---------- 7. 명단 편집 ---------- */
-let rosterChanged=false;
-const rosterRow=p=>`<div class="er"><input type="text" id="n-${esc(p.id)}" value="${esc(p.name)}" aria-label="이름"${p.name?'':' placeholder="이름"'} maxlength="12">
-  <button type="button" data-del="${esc(p.id)}">삭제</button></div>`;
+let rosterChanged=false,oldNames=new Map(); /* oldNames: 명단을 열 때의 이름 */
+/* 누적은 이름으로 더하므로, 기록이 있는 사람의 이름을 바꾸면 누적이 둘로 나뉜다 */
+function renameNote(p){
+  const old=oldNames.get(p.id);
+  return old&&old!==nameOf(p)&&state.hist.some(h=>h.rows.some(r=>r.name===old))?`이름을 바꾸면 지난 누적은 「${old}」에 그대로 남아요`:'';
+}
+const rosterRow=p=>`<div class="er"><input type="text" id="n-${esc(p.id)}" value="${esc(p.name)}" aria-label="${esc(p.name||'새 참가자')} 이름"${p.name?'':' placeholder="이름"'} maxlength="12">
+  <button type="button" data-del="${esc(p.id)}" aria-label="${esc(p.name||'새 참가자')} 삭제">삭제</button><p class="rn" role="status">${esc(renameNote(p))}</p></div>`;
 /* 다시 그려도 이름을 치던 칸과 커서는 그대로 둔다 */
 function renderRoster(){
   const {id,selectionEnd:at}=document.activeElement;$('el').innerHTML=state.players.map(rosterRow).join('');
   const e=$(id);e?.focus();if(at!=null)e?.setSelectionRange(at,at);
 }
 function openRoster(){
-  rosterChanged=false;renderRoster();
+  rosterChanged=false;oldNames=new Map(state.players.map(p=>[p.id,p.name]));renderRoster();
   toggleModal('eds',true);$('edone').focus({preventScroll:true});
 }
-$('el').addEventListener('input',e=>{const p=player(e.target.id.slice(2));if(p){p.name=e.target.value;rosterChanged=rosterChanged||p.on;save();}});
+$('el').addEventListener('input',e=>{const p=player(e.target.id.slice(2));if(p){p.name=e.target.value;rosterChanged=rosterChanged||p.on;save();e.target.parentElement.querySelector('.rn').textContent=renameNote(p);}});
 $('el').addEventListener('click',e=>{
   const id=e.target.dataset?.del;if(!id)return;
-  const p=player(id);if(p?.name.trim()&&!confirmTap(e.target))return;
+  const p=player(id);if(p?.name.trim()&&!confirmTap(e.target,p.name))return;
   if(p&&p.on)rosterChanged=true;
   state.players=state.players.filter(p=>p.id!==id);save();e.target.parentElement.remove();
 });
 $('add').onclick=()=>{
-  const p={id:'p'+(++lastPlayerId),name:'',on:true,b:'100000',f:''};state.players.push(p);rosterChanged=true;save();
+  const p={id:'p'+(++lastPlayerId),name:'',on:true,b:DEFAULT_STAKE,f:''};state.players.push(p);rosterChanged=true;save();
   $('el').insertAdjacentHTML('beforeend',rosterRow(p));
   $('n-'+p.id).focus();
 };
@@ -603,8 +629,9 @@ $('edone').onclick=()=>{
 };
 
 /* ---------- 8. 지난 기록 ---------- */
-/* 예전 기록에는 net과 take가 없어 손익과 차액으로 구한다 */
-const netOf=x=>x.net??(x.p>0?x.p-x.amt:x.p<0?x.p+x.amt:0),takeOf=x=>x.take??x.b+netOf(x);
+/* 예전 기록에는 net이 없어 손익과 차액으로 구한다 */
+const netOf=x=>x.net??(x.p>0?x.p-x.amt:x.p<0?x.p+x.amt:0);
+const payText=x=>x.p?(x.p>0?'냄 ':'받음 ')+inThousands(x.amt):'0';
 /* 게임들을 이름별로 더한다: days(참석한 날), n(게임 수), net(딴 돈·잃은 돈). names: 게임이 없어도 넣을 이름 */
 function tally(games,names=[]){
   const by=Object.create(null),of=n=>by[n]??={days:new Set(),n:0,net:0};names.forEach(of);
@@ -619,11 +646,14 @@ const totalHTML=days=>`<div class="day all"><h3>전체 누적<small>${esc([...ne
 const dayHTML=(k,games,open)=>`<div class="day"><h3>${esc(dayLabel(k))}<small>${games.length}게임</small></h3>
   <div class="hb">${histTable(['하루 합계','게임','딴 돈·잃은 돈'],tally(games).map(o=>[o.net,o.name,o.n]))}</div>
   ${games.map((h,i)=>gameHTML(h,i+1,open.has(String(h.id)))).join('')}</div>`;
-const gameHTML=(h,no,open)=>`<details data-id="${esc(h.id)}"${open?' open':''}><summary>${no}번째 게임<span>${esc(timeLabel(startedAt(h)))} · ${h.rows.length}명</span></summary>
-  <div class="hb">${histTable(['이름','최초','최종','총액','딴·잃은 돈'],[...h.rows].sort((a,b)=>byName(a.name,b.name)).map(x=>[netOf(x),x.name,inThousands(x.b),inThousands(x.f),inThousands(takeOf(x))]))}
-  <div class="act"><button type="button" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`;
+const gameHTML=(h,no,open)=>{const mis=sumOf(h.rows,'f')-sumOf(h.rows,'b');return`<details data-id="${esc(h.id)}"${open?' open':''}><summary>${no}번째 게임<span>${esc(timeLabel(startedAt(h)))} · ${h.rows.length}명${mis?` <b>불일치 ${signed(mis)}</b>`:''}</span></summary>
+  <div class="hb">${histTable(['이름','최초','최종','차액','딴·잃은 돈'],[...h.rows].sort((a,b)=>byName(a.name,b.name)).map(x=>[netOf(x),x.name,inThousands(x.b),inThousands(x.f),payText(x)]))}
+  <div class="act"><button type="button" id="del-${esc(h.id)}" data-hdel="${esc(h.id)}">이 게임 삭제</button></div></div></details>`;};
 function renderHistory(){
-  if(!state.hist.length){$('hl').innerHTML=`<p class="muted">저장된 정산이 없어요. 기록 저장을 누르면 ${SYNC_URL&&password()?'공유 기록에':'이 기기에'} 남아요.</p>`;return;}
+  if(!state.hist.length){
+    const shared=SYNC_URL&&password();
+    $('hl').innerHTML=`<p class="muted">${!shared||loaded?`저장된 정산이 없어요. 기록 저장을 누르면 ${shared?'공유 기록에':'이 기기에'} 남아요.`:syncFailed?'지난 기록을 아직 불러오지 못했어요.':'지난 기록을 불러오는 중이에요.'}</p>`;return;
+  }
   const open=new Set([...$('hl').querySelectorAll('details[open]')].map(d=>d.dataset.id)),byDay={};
   for(const h of [...state.hist].sort((a,b)=>startedAt(a)-startedAt(b)))(byDay[dayKey(startedAt(h))]??=[]).push(h);
   const days=Object.keys(byDay).sort();
@@ -631,11 +661,13 @@ function renderHistory(){
   fitHistory();
 }
 $('hl').addEventListener('click',e=>{
-  const t=e.target,id=t.dataset?.hdel;if(!id)return;
-  if(!confirmTap(t))return;
-  (state.del??=[]).includes(id)||state.del.push(id); /* 올리는 중이던 기록도 서버에서 지우도록 항상 보낸다 */
-  state.hist=state.hist.filter(x=>x.id!==id);if(state.cur===id)closeGame();
-  save();renderHistory();updateEntry();toast('기록을 삭제했어요');sync();
+  const id=e.target.dataset?.hdel;if(!id)return;
+  const h=state.hist.find(x=>x.id===id);if(!h)return;
+  ask(`${gameNo(h)}번째 게임을 삭제할까요?`,`${dayLabel(dayKey(startedAt(h)))} 기록이에요. ${h.s||password()?'모임의 공유 기록에서도 사라지고':'지우면'} 되돌릴 수 없어요.`,'취소','삭제',()=>{
+    (state.del??=[]).includes(id)||state.del.push(id); /* 올리는 중이던 기록도 서버에서 지우도록 항상 보낸다 */
+    state.hist=state.hist.filter(x=>x.id!==id);if(state.cur===id)closeGame();
+    save();renderHistory();updateEntry();toast('기록을 삭제했어요');sync();
+  });
 });
 $('toHist').onclick=()=>$('hist').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 
@@ -680,8 +712,9 @@ if(viewport){const liftForKeyboard=()=>{
 };viewport.addEventListener('resize',liftForKeyboard);viewport.addEventListener('scroll',liftForKeyboard);}
 
 /* ---------- 10. 공유 기록 ---------- */
+let loaded=false,syncFailed=false; /* 지금 비밀번호로 공유 기록을 한 번이라도 받았는지, 마지막 시도가 실패했는지 */
 const password=()=>state.key||sessionPass;
-function setPassword(v,keep){state.key=keep?v:'';sessionPass=keep?'':v;writeBox('sessionStorage',sessionPass);save();}
+function setPassword(v,keep){loaded=false;state.key=keep?v:'';sessionPass=keep?'':v;writeBox('sessionStorage',sessionPass);save();}
 /* 시트를 손으로 고치면 빈 줄이나, 글자로 된 시각과 금액이 올 수 있다 */
 const toTime=v=>Number(v)||Date.parse(v)||0,toAmount=v=>Number(String(v).replace(/,/g,''))||0;
 function fromRows(rows){
@@ -719,6 +752,7 @@ function showSync(msg,btn,bad){
   if(!SYNC_URL)return;
   $('sync').hidden=false;$('syncst').textContent=msg;$('syncst').className=bad?'bad':'';
   $('syncbtn').textContent=btn;$('forget').hidden=!password();
+  syncFailed=!!bad;if(!state.hist.length)renderHistory();
 }
 const FAIL_TEXT={net:()=>(navigator.onLine?'공유 기록 서버에 연결하지 못했어요':'인터넷에 연결되지 않았어요')+' · 다음에 자동으로 보내요',server:()=>'공유 기록 서버 오류 · 잠시 뒤 다시 시도해요'};
 const showSyncFail=msg=>showSync(msg,'다시 시도',1),showBadPassword=()=>showSync('비밀번호가 맞지 않아요','비밀번호 입력',1);
@@ -737,7 +771,7 @@ async function sync(){
     else if(res.fail==='pass'){setPassword('');passwordRejected=true;syncAgain=false;showBadPassword();}
     else if(res.fail)showSyncFail(FAIL_TEXT[res.fail]());
     else{
-      const before=historySignature(),{unsaved,undeleted}=merge(res.rows,sentTimes,sentDel);
+      const before=historySignature(),{unsaved,undeleted}=merge(res.rows,sentTimes,sentDel);loaded=true;
       save();if(historySignature()!==before)renderHistory();updateEntry();
       const left=[unsaved&&`기록 ${unsaved}건`,undeleted&&`삭제 ${undeleted}건`].filter(Boolean).join(', ');
       if(left)showSyncFail(left+'을 보내지 못했어요 · 다음에 자동으로 보내요');
