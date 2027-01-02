@@ -1,4 +1,4 @@
-const C='donggam-v14';
+const C='donggam-v15';
 const CORE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 /* 이 앱의 옛 보관함만 지운다. 같은 주소를 쓰는 다른 앱의 보관함은 건드리지 않는다 */
@@ -17,6 +17,7 @@ self.addEventListener('fetch',e=>{
   }
   e.respondWith(caches.open(C).then(async c=>{
     const hit=await c.match(q,{ignoreSearch:same});
+    if(hit?.ok&&!same)return hit; /* 판이 고정된 바깥 글꼴은 다시 받지 않는다. 글꼴 목록(opaque)은 전처럼 새로 받는다 */
     const net=fetch(q).then(r=>{if(r&&(r.ok||r.type==='opaque'))c.put(q,r.clone());return r;}).catch(()=>hit);
     return hit||net;
   }));

@@ -28,7 +28,7 @@
 --font-sans:Pretendard,"Pretendard Variable","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%;background:var(--surface-app)}
-body{margin:0;background:var(--surface-app);color:var(--ink);font:17px/1.5 var(--font-sans);word-break:keep-all;-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{margin:0;color:var(--ink);font:17px/1.5 var(--font-sans);word-break:keep-all;-webkit-font-smoothing:antialiased;overflow-x:clip}
 .wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 button,input{font:inherit;color:inherit;margin:0}
 button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface);padding:0 14px;font-weight:600;white-space:nowrap}
@@ -132,11 +132,10 @@ summary b{font-size:15px;font-weight:600;color:var(--warn);white-space:nowrap}
 #older{width:100%}
 #add{width:100%;border-style:dashed;color:var(--ink-sub);margin-top:4px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px) + var(--kb,0px));transform:translateX(-50%);background:var(--toast);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:15px;z-index:10;width:max-content;max-width:calc(100% - 32px);text-align:center;pointer-events:none}
-.toast[hidden]{display:none}
 
 /* 휴대폰에서 숫자가 칸에 다 들어가지 않을 때만 쓰는 모양(아래 fitTables가 붙인다). f1: 글자와 여백을 조금 줄임, f2: 한 사람을 두 줄로 */
 #t.f1 col.c1{width:16%}#t.f1 col.c2,#t.f1 col.c3{width:19.1%}#t.f1 col.c4{width:20.4%}#t.f1 col.c5{width:25.4%}
-#t.f1 th,#t.f1 td,#t.f2 th,#t.f2 td{padding:0 2px}
+#t.f1 th,#t.f1 td{padding:0 2px}
 #t.f1 td,#t.f1 input,#t.f2 td,#t.f2 input{font-size:16px}
 #t.f1 input{padding:0 4px}
 #t.f1 tfoot td{font-size:15px}
@@ -146,7 +145,7 @@ table.f2 colgroup{display:none}
 table.f2,table.f2 thead,table.f2 tbody,table.f2 tfoot{display:block}
 table.f2 tr{display:grid;grid-template-columns:24% minmax(0,1fr) minmax(0,1fr);gap:0 8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 table.f2 thead tr{border-color:var(--line-strong)}
-table.f2 th,table.f2 td,#t.f2 tfoot td{height:auto!important;min-height:28px;line-height:28px;border:0}
+table.f2 th,table.f2 td{height:auto!important;min-height:28px;line-height:28px;border:0}
 table.f2 tr>:first-child{grid-row:1/3}
 .hb table.f2 td:first-child{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
 #t.f2 tfoot tr{border:0}
@@ -161,7 +160,7 @@ table.f2 tr>:first-child{grid-row:1/3}
 
 /* PC 화면: 폭 701px부터. 흰 바탕, 둥글기 8px, 테두리 단추 40px. 위쪽 규칙은 모두 휴대폰용 */
 @media (min-width:701px){
-html,body{background:var(--surface)}
+html{background:var(--surface)}
 body{font-size:16px;line-height:1.45;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;max-width:1240px;margin:0 auto;padding:24px max(32px,env(safe-area-inset-right,0px)) 48px max(32px,env(safe-area-inset-left,0px))}
 /* 머리말과 본문의 상자를 풀어, 저장 단추를 제목 줄 오른쪽 끝에 놓는다. 글 순서는 그대로라 Tab은 표 다음에 저장으로 간다 */
 .top,.top .wrap,main.wrap{display:contents}
@@ -213,7 +212,7 @@ summary:hover{background:var(--surface-soft)}
 .modal{align-items:center;justify-content:center;padding:32px 32px calc(32px + var(--kb,0px))}
 .box{border-radius:8px;padding:24px;max-width:440px;max-height:100%;animation:none}
 .box h3{font-size:19px;line-height:1.45}
-.box .btns{display:flex;justify-content:flex-end;margin-top:20px}
+.box .btns{justify-content:flex-end;margin-top:20px}
 .er input{height:40px;border-radius:8px;padding:0 12px;font-size:16px}
 .toast{bottom:calc(32px + var(--kb,0px));border-radius:8px}
 }
@@ -336,6 +335,7 @@ const SYNC_URL='https://script.google.com/macros/s/AKfycbzVt-1UNqwy2aJGmIj1CkDY4
 const DEFAULT_STAKE='100000'; /* 최초 게임비의 기본값 */
 const BIG_AMOUNT=1e7; /* 1,000만원 이상이면 천원 단위를 잘못 넣었는지 확인 */
 const STALE_AFTER=4*36e5; /* 저장한 뒤 4시간이 지나 다시 열면 새 게임으로 */
+const DOUBLE_PRESS=400; /* 이 안에 또 누르면 더블클릭의 두 번째 누름으로 본다 */
 /* 글자와 숫자. 금액은 원 단위로 다루고 화면에는 천원 단위로 보여 준다 */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -366,7 +366,7 @@ let savedText=null,storageFailed=false; /* 이 창이 마지막으로 읽거나 
 /* 깨진 내용이면 읽지 않고 false */
 function load(){
   const t=readBox('localStorage');let v;try{v=JSON.parse(t);}catch{return false;}
-  if(v&&Array.isArray(v.players)){state=Object.assign(state,v);savedText=t;}
+  if(v&&Array.isArray(v.players)){Object.assign(state,v);savedText=t;}
   if(!Array.isArray(state.hist))state.hist=[];
   return true;
 }
@@ -389,23 +389,25 @@ function pullFromStorage(){
   if(historySignature()!==before)renderHistory();if(state.key!==key)sync();
 }
 load();
-state.players.forEach(p=>{p.name=String(p.name??'').trim()||'이름 없음';p.b||=DEFAULT_STAKE;}); /* 이름이나 최초 금액을 고치던 중에 앱이 꺼졌을 때 */
+const nameOf=p=>String(p.name??'').trim()||'이름 없음';
+state.players.forEach(p=>{p.name=nameOf(p);p.b||=DEFAULT_STAKE;}); /* 이름이나 최초 금액을 고치던 중에 앱이 꺼졌을 때 */
 
 /* ---------- 3. 게임: 계산, 기록 모양, 번호 ---------- */
 const player=id=>state.players.find(p=>p.id===id);
-const startedAt=h=>h.c||h.t;
+const startedAt=h=>h.c||h.t,dayOf=h=>dayKey(startedAt(h));
 /* 계산하고 합계 차이(mis)를 붙인다 */
-const settle=ps=>{const r=calc(ps);return{...r,mis:r.rows.reduce((a,x)=>a+x.f-x.b,0)};};
+const settle=ps=>{const r=calc(ps);return{...r,mis:sumOf(r.rows,'f')-sumOf(r.rows,'b')};};
 /* 계산 결과를 저장할 기록으로. 사람 id와 계산 중간값은 남기지 않는다 */
 const toGame=(meta,{rows,...res})=>({...meta,...res,rows:rows.map(({id,k,adj,...x})=>x)});
 /* 표에 열려 있는 저장된 기록 */
 const openedGame=()=>state.hist.find(h=>h.id===state.cur);
 function closeGame(){state.cur=null;state.dirty=false;}
 function markEdited(){if(state.cur)state.dirty=true;}
-const gamesOnDay=k=>state.hist.filter(h=>dayKey(startedAt(h))===k);
-const gameNo=h=>gamesOnDay(dayKey(startedAt(h))).filter(x=>startedAt(x)<=startedAt(h)).length;
+function isSaved(){return!!state.cur&&!state.dirty;} /* 저장한 게임을 연 채 고치지 않음 */
+const gamesOnDay=k=>state.hist.filter(h=>dayOf(h)===k);
+const gameNo=h=>gamesOnDay(dayOf(h)).filter(x=>startedAt(x)<=startedAt(h)).length;
 function currentGame(){
-  const h=openedGame();if(h)return{k:dayKey(startedAt(h)),n:gameNo(h)};
+  const h=openedGame();if(h)return{k:dayOf(h),n:gameNo(h)};
   const k=dayKey(Date.now());return{k,n:gamesOnDay(k).length+1};
 }
 
@@ -435,7 +437,7 @@ function watchBack(){
 /* 물음 창. yes를 누르면 fn을 실행한다. preferNo: no를 권하는 단추로 */
 function ask(t,m,no,yes,fn,preferNo=false){$('dno').classList.toggle('main',preferNo);$('dyes').classList.toggle('main',!preferNo);$('dlgt').textContent=t;$('dlgm').textContent=m;$('dno').textContent=no;$('dyes').textContent=yes;ask.fn=fn;toggleModal('dlg',true);$('dno').focus();
   /* 창을 연 더블클릭의 두 번째 누름이 답으로 들어가지 않게 잠깐 막는다 */
-  $('dyes').inert=true;setTimeout(()=>$('dyes').inert=false,400);}
+  $('dyes').inert=true;setTimeout(()=>$('dyes').inert=false,DOUBLE_PRESS);}
 $('dno').onclick=()=>toggleModal('dlg',false);
 $('dyes').onclick=()=>{toggleModal('dlg',false);const f=ask.fn;ask.fn=null;f&&f();};
 /* 합계가 맞지 않을 때 쓰는 문구와 물음 */
@@ -443,23 +445,25 @@ const mismatchText=d=>`최종 합계가 최초 합계보다 ${thousandWon(Math.a
 const askMismatch=(q,yes,fn)=>ask('합계가 맞지 않아요',mismatchText(result.mis)+' '+q,'수정하기',yes,fn,true);
 /* 명단의 「삭제」는 두 번 눌러야 하고, 5초가 지나면 풀린다. 더블클릭은 한 번 누른 것으로 본다. who: 화면 읽기 프로그램이 읽을 이름 */
 function confirmTap(t,who){
-  if(t.dataset.sure)return Date.now()-t.dataset.sure>400;
+  if(t.dataset.sure)return Date.now()-t.dataset.sure>DOUBLE_PRESS;
   const set=(text,sure)=>{t.textContent=text;t.setAttribute('aria-label',who+' '+text);t.dataset.sure=sure;};
   set('정말 삭제',Date.now());setTimeout(()=>set('삭제',''),5000);return false;
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismissModal();}});
 
 /* ---------- 5. 정산 표: 그리기와 입력 ---------- */
-const sortPlayers=()=>state.players.sort((a,b)=>byName(a.name,b.name));
 /* 금액 칸. k: b(최초) 또는 f(최종) */
 const amountCell=(p,k,label,hint)=>`<td class="${k}"><input type="text" inputmode="numeric" enterkeyhint="next" id="${k}-${esc(p.id)}" value="${p[k]?inThousands(p[k]):''}"${hint} aria-label="${esc(p.name)} ${label}, 천원"></td>`;
 function renderEntry(){
-  sortPlayers();
+  state.players.sort((a,b)=>byName(a.name,b.name));
   $('chips').innerHTML=state.players.map(p=>`<button type="button" class="chip" data-id="${esc(p.id)}" aria-pressed="${p.on}">${esc(p.name)}</button>`).join('')+'<button type="button" class="chip ed" id="edopen">명단 편집</button>';
+  renderTable();
+}
+function renderTable(){
   const on=state.players.filter(p=>p.on);
-  $('tb').innerHTML=on.length?on.map(p=>`<tr id="r-${esc(p.id)}">
+  $('tb').innerHTML=on.length?on.map(p=>`<tr>
     <td class="nm">${esc(p.name)}</td>
-    ${amountCell(p,'b','최초',' placeholder="100"')}
+    ${amountCell(p,'b','최초',` placeholder="${inThousands(DEFAULT_STAKE)}"`)}
     ${amountCell(p,'f','최종',' placeholder=" "')}
     <td id="d-${esc(p.id)}"></td>
     <td class="x"><b id="x-${esc(p.id)}">—</b></td></tr>`).join('')
@@ -499,7 +503,7 @@ function starNote(x){
 /* 저장 단추와 제목 줄: 새 게임, 고치는 중, 저장됨 */
 function showSaveState(ready){
   const step=!state.cur?'new':state.dirty?'edit':'saved',g=currentGame();
-  $('save').disabled=!ready;$('save').setAttribute('aria-disabled',step==='saved'); /* 저장한 뒤 disabled로 막으면 글자판으로 누르던 위치를 잃는다 */
+  $('save').disabled=!ready;$('save').setAttribute('aria-disabled',isSaved()); /* 저장한 뒤 disabled로 막으면 글자판으로 누르던 위치를 잃는다 */
   $('save').textContent={new:'기록 저장',edit:'수정 저장',saved:'저장됨'}[step];
   $('gno').textContent=`${dayLabel(g.k)} · ${g.n}번째 게임${{new:'',edit:' · 수정 중',saved:' · 저장됨'}[step]}`;
 }
@@ -518,18 +522,16 @@ $('chips').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='edopen'){openRoster();return;}
   const p=player(t.dataset.id);if(!p)return;
-  const focused=document.activeElement===t;
-  p.on=!p.on;if(p.on&&!p.b)p.b=DEFAULT_STAKE;markEdited();save();renderEntry();
-  if(focused)[...$('chips').children].find(c=>c.dataset.id===p.id)?.focus(); /* 단추를 새로 그려도 글자판으로 이어서 고를 수 있게 */
+  p.on=!p.on;if(p.on&&!p.b)p.b=DEFAULT_STAKE;markEdited();save();
+  t.setAttribute('aria-pressed',p.on);renderTable(); /* 단추는 그대로 두어 글자판으로 이어서 고를 수 있게 */
 });
 $('tb').addEventListener('input',e=>{
-  const t=e.target,[k,...rest]=t.id.split('-'),id=rest.join('-');
-  const p=player(id);if(!p)return;
-  let digits=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
+  const t=e.target,k=t.id[0],p=player(t.id.slice(2));if(!p)return;
+  const old=p[k]?String(p[k]/1000):'';let digits=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
   /* 「1.5」「15만」「−50」을 붙여 넣거나 말로 넣으면 숫자만 남아 다른 금액이 되므로, 앞의 값을 두고 알린다 */
-  if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원');const old=p[k]?String(p[k]/1000):'';if(digits&&digits!==old){digits=old;t.value=old;}}
+  if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원');if(digits!==old){digits=old;t.value=old;}}
   let at=t.selectionStart<t.value.length?t.value.slice(0,t.selectionStart).replace(/\D/g,'').length:-1;
-  if(digits.length>6){digits=p[k]?String(p[k]/1000):'';toast('여섯 자리까지 넣을 수 있어요 · 단위는 천원');} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
+  if(digits.length>6){digits=old;toast('여섯 자리까지 넣을 수 있어요 · 단위는 천원');} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
   t.value=digits?formatNumber(digits):'';t.classList.remove('bad');
   if(at>=0){let i=0;while(at&&i<t.value.length)if(t.value[i++]!==',')at--;t.setSelectionRange(i,i);} /* 가운데를 고칠 때 커서를 그 자리에 둔다 */
   p[k]=digits?String(Number(digits)*1000):'';
@@ -553,7 +555,7 @@ $('tb').addEventListener('keydown',e=>{
   /* 최종 칸을 차례로: 최초는 보통 같아서 최종끼리 이어 간다. Tab도 같다(최초로는 Shift+Tab). 마지막 칸의 Tab은 표를 나간다 */
   const fs=all.filter(x=>x.id[0]===t.id[0]),j=fs.indexOf(t);if(tab&&!fs[j+1])return;
   e.preventDefault();
-  (fs[j+1]||all[i+1])?.focus();if(!fs[j+1]&&!all[i+1])t.blur();
+  const next=fs[j+1]||all[i+1];if(next)next.focus();else t.blur();
 });
 
 /* ---------- 6. 저장과 새 게임 ---------- */
@@ -569,16 +571,15 @@ function saveGame(quiet){
   sync();
 }
 $('save').onclick=()=>{
-  if(!result||state.cur&&!state.dirty)return;
+  if(!result||isSaved())return;
   if(result.mis)askMismatch('그래도 저장할까요?','그래도 저장',()=>saveGame());else saveGame();
 };
 /* 최종 칸을 비우고 저장하지 않은 새 게임 상태로 */
 function clearGame(){state.players.forEach(p=>{p.f='';});closeGame();save();}
-function startNewGame(pre){clearGame();renderEntry();toast((pre||'')+`${currentGame().n}번째 게임 시작`);}
+function startNewGame(pre=''){clearGame();renderEntry();toast(pre+`${currentGame().n}번째 게임 시작`);}
 function saveAndNew(){if(!result)return;const n=currentGame().n;saveGame(true);startNewGame(`${n}번째 게임 저장 · `);}
 $('reset').onclick=()=>{
-  const pending=!state.cur||state.dirty;
-  if(result&&pending){
+  if(result&&!isSaved()){
     if(result.mis)askMismatch('그래도 저장하고 새 게임을 시작할까요?','저장하고 새 게임',saveAndNew);
     else saveAndNew();
   }else if(!result&&state.players.some(p=>p.on&&p.f!==''))ask('계산이 끝나지 않았어요',`입력이 덜 되어 ${state.cur?`고치던 내용은 저장되지 않아요. 앞서 저장한 ${currentGame().n}번째 게임은 그대로 남아요`:'이번 게임은 저장되지 않아요'}. 새 게임을 시작할까요?`,'취소','새 게임 시작',()=>startNewGame());
@@ -586,9 +587,9 @@ $('reset').onclick=()=>{
 };
 /* 저장한 게임을 몇 시간 뒤 다시 열면 그 기록을 고치지 않도록 새 게임으로 */
 function closeStaleGame(){
-  if(!state.cur||state.dirty)return false;
+  if(!isSaved())return false;
   const h=openedGame();
-  if(h&&Date.now()-(h.t||startedAt(h)||0)<STALE_AFTER)return false;
+  if(h&&Date.now()-(h.t||h.c||0)<STALE_AFTER)return false;
   clearGame();return true;
 }
 
@@ -616,7 +617,7 @@ $('el').addEventListener('click',e=>{
   const p=player(id);if(p?.name.trim()&&!confirmTap(e.target,p.name))return;
   if(p&&p.on)rosterChanged=true;
   state.players=state.players.filter(p=>p.id!==id);save();
-  const row=e.target.parentElement,next=row.nextElementSibling||row.previousElementSibling;row.remove();(next?.querySelector('button')||$('add')).focus({preventScroll:true});
+  const row=e.target.parentElement,next=row.nextElementSibling||row.previousElementSibling;row.remove();(next?.querySelector('input')||$('add')).focus({preventScroll:true}); /* 삭제 단추로 옮기면 Enter를 누르고 있을 때 다음 사람까지 지워진다 */
 });
 $('add').onclick=()=>{
   const p={id:'p'+(++lastPlayerId),name:'',on:true,b:DEFAULT_STAKE,f:''};state.players.push(p);rosterChanged=true;save();
@@ -624,7 +625,6 @@ $('add').onclick=()=>{
   $('n-'+p.id).focus();
 };
 /* 누적은 이름으로 더하므로 같은 이름이 둘이면 두 사람의 돈이 섞인다. 고칠 때까지 명단을 열어 둔다 */
-const nameOf=p=>p.name.trim()||'이름 없음';
 function checkDuplicateNames(){
   const ns=state.players.map(nameOf),i=ns.findIndex((n,i)=>ns.indexOf(n)<i);if(i<0)return false;
   if($('eds').hidden)openRoster();toast('같은 이름이 있어요 · '+ns[i]);$('n-'+state.players[i].id).focus();return true;
@@ -642,7 +642,7 @@ const payText=x=>x.p?(x.p>0?'냄 ':'받음 ')+inThousands(x.amt):'0';
 /* 게임들을 이름별로 더한다: days(참석한 날), n(게임 수), net(딴 돈·잃은 돈). names: 게임이 없어도 넣을 이름 */
 function tally(games,names=[]){
   const by=Object.create(null),of=n=>by[n]??={days:new Set(),n:0,net:0};names.forEach(of);
-  for(const h of games)for(const x of h.rows){const o=of(x.name);o.days.add(dayKey(startedAt(h)));o.n++;o.net+=netOf(x);}
+  for(const h of games)for(const x of h.rows){const o=of(x.name);o.days.add(dayOf(h));o.n++;o.net+=netOf(x);}
   return Object.keys(by).sort(byName).map(name=>({name,...by[name]}));
 }
 /* 기록 표 한 개. heads: 머리글, rows: 줄마다 [딴 돈·잃은 돈, 이름, 나머지 칸...]. 딴 돈·잃은 돈은 마지막 칸에 색을 넣어 보여 준다 */
@@ -663,7 +663,7 @@ function renderHistory(){
     $('hl').innerHTML=`<p class="muted">${!shared||loaded?`저장된 정산이 없어요. 기록 저장을 누르면 ${shared?'공유 기록에':'이 기기에'} 남아요.`:syncFailed?'지난 기록을 아직 불러오지 못했어요.':'지난 기록을 불러오는 중이에요.'}</p>`;return;
   }
   const open=new Set([...$('hl').querySelectorAll('details[open]')].map(d=>d.dataset.id)),byDay={};
-  for(const h of [...state.hist].sort((a,b)=>startedAt(a)-startedAt(b)))(byDay[dayKey(startedAt(h))]??=[]).push(h);
+  for(const h of [...state.hist].sort((a,b)=>startedAt(a)-startedAt(b)))(byDay[dayOf(h)]??=[]).push(h);
   const days=Object.keys(byDay).sort(),hidden=days.length-shownDays;
   $('hl').innerHTML=totalHTML(days)+days.slice(-shownDays).reverse().map(k=>dayHTML(k,byDay[k],open)).join('')+(hidden>0?`<button type="button" id="older" class="tip">이전 날짜 더 보기(${hidden}일 남음)</button>`:'');
   fitHistory();
@@ -675,7 +675,7 @@ $('hl').addEventListener('click',e=>{
   }
   const id=e.target.dataset?.hdel;if(!id)return;
   const h=state.hist.find(x=>x.id===id);if(!h)return;
-  ask(`${gameNo(h)}번째 게임을 삭제할까요?`,`${dayLabel(dayKey(startedAt(h)))} 기록이에요. ${h.s||password()?'모임의 공유 기록에서도 사라지고':'지우면'} 되돌릴 수 없어요.`,'취소','삭제',()=>{
+  ask(`${gameNo(h)}번째 게임을 삭제할까요?`,`${dayLabel(dayOf(h))} 기록이에요. ${h.s||password()?'모임의 공유 기록에서도 사라지고':'지우면'} 되돌릴 수 없어요.`,'취소','삭제',()=>{
     (state.del??=[]).includes(id)||state.del.push(id); /* 올리는 중이던 기록도 서버에서 지우도록 항상 보낸다 */
     const games=()=>[...$('hl').querySelectorAll('summary')],at=games().findIndex(s=>s.parentElement.dataset.id===id);
     state.hist=state.hist.filter(x=>x.id!==id);if(state.cur===id)closeGame();
@@ -729,7 +729,8 @@ let loaded=false,syncFailed=false; /* 지금 비밀번호로 공유 기록을 �
 const password=()=>state.key||sessionPass;
 function setPassword(v,keep){loaded=false;state.key=keep?v:'';sessionPass=keep?'':v;writeBox('sessionStorage',sessionPass);save();}
 /* 시트를 손으로 고치면 빈 줄이나, 글자로 된 시각과 금액이 올 수 있다 */
-const toTime=v=>Number(v)||Date.parse(v)||0,toAmount=v=>Number(String(v).replace(/,/g,''))||0;
+/* 사파리는 날짜와 시각 사이가 빈칸이면 읽지 못해 T로 바꾼다 */
+const toTime=v=>Number(v)||Date.parse(String(v).replace(/^(\d{4}-\d\d-\d\d) /,'$1T'))||0,toAmount=v=>Number(String(v).replace(/,/g,''))||0;
 function fromRows(rows){
   const by=Object.create(null);for(const r of rows)if(r?.id)(by[r.id]??={id:String(r.id),c:toTime(r.c)||toTime(r.t),t:toTime(r.t)||toTime(r.c),rows:[]}).rows.push(r);
   return Object.values(by).map(({rows,...meta})=>toGame({...meta,s:1},settle(rows.map((r,i)=>({id:'r'+i,name:String(r.name),b:toAmount(r.b),f:toAmount(r.f)})))));
@@ -762,7 +763,6 @@ function merge(rows,sentTimes,sentDel){
   return{unsaved:keep.filter(h=>h.t===sentTimes.get(h.id)).length,undeleted:sentDel.filter(id=>serverById.has(id)).length};
 }
 function showSync(msg,btn,bad){
-  if(!SYNC_URL)return;
   $('sync').hidden=false;$('syncst').textContent=msg;$('syncst').className=bad?'bad':'';
   $('syncbtn').textContent=btn;$('forget').hidden=!password();
   syncFailed=!!bad;if(!state.hist.length)renderHistory();

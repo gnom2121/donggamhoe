@@ -190,7 +190,8 @@ test('글자판으로 저장하거나 지운 뒤에도 그 자리에서 이어 �
   for(const s of await p.locator('summary').all())await s.click();
   await p.locator('[data-hdel]').first().focus();await yes();assert.deepEqual((await state(p)).hist.map(h=>h.id),[second]);assert.equal(await at(),second);
   await p.locator('[data-hdel]').focus();await yes();assert.equal(await at(),'histT');
-  await p.click('#edopen');const names=await p.locator('#el input').evaluateAll(a=>a.map(e=>e.value)),d=p.locator('#el button').first();await d.focus();await p.keyboard.press('Enter');await p.waitForTimeout(450);await p.keyboard.press('Enter');assert.equal(await p.locator('#el .er').count(),names.length-1);assert.equal(await at(),names[1]);
+  await p.click('#edopen');const names=await p.locator('#el input').evaluateAll(a=>a.map(e=>e.value)),d=p.locator('#el button').first();await d.focus();await p.keyboard.press('Enter');await p.waitForTimeout(450);await p.keyboard.press('Enter');assert.equal(await p.locator('#el .er').count(),names.length-1);assert.equal(await p.evaluate(()=>document.activeElement.value),names[1]);
+  for(let i=0;i<3;i++){await p.keyboard.press('Enter');await p.waitForTimeout(450);}assert.equal(await p.locator('#el .er').count(),names.length-1); // Enter를 누르고 있어도 다음 사람은 지우지 않는다
 });
 test('휴대폰: 고른 이름은 옅은 바탕으로, 제목과 단추는 양쪽 끝 줄에 맞춘다',async()=>{
   const c=await ctx(),p=await open(c);await p.locator('.chip').first().click();await p.mouse.move(0,0);
@@ -231,7 +232,7 @@ test('명단: 기록이 있는 사람의 이름을 바꿀 때만 누적이 나�
 });
 test('금액: 소수, 만, 음수를 붙여 넣으면 다른 금액으로 바꾸지 않고 앞의 값을 두고 알린다',async()=>{
   const c=await ctx(),p=await open(c);await play(p);const i=p.locator('input[id^="f-"]').first();
-  for(const t of ['1.5','15만','-50','150원'])for(const old of ['120','']){await i.fill(old);await p.evaluate(()=>document.querySelector('#toast').hidden=true);await i.fill(t);assert.equal(await i.inputValue(),old,t);assert.match(await p.innerText('#toast'),/숫자만/);}
+  for(const t of ['1.5','15만','-50','150원','.','-'])for(const old of ['120','']){await i.fill(old);await p.evaluate(()=>document.querySelector('#toast').hidden=true);await i.fill(t);assert.equal(await i.inputValue(),old,t);assert.match(await p.innerText('#toast'),/숫자만/);}
   await i.fill('150,000');assert.equal(await i.inputValue(),'150,000');await i.fill('');await i.pressSequentially('1a2');assert.equal(await i.inputValue(),'12');
 });
 test('안드로이드 「뒤로」는 앱을 나가지 않고 열린 창만 닫는다',async()=>{
@@ -281,6 +282,11 @@ test('공유 기록: 빈 줄이나 글자로 된 시각, 금액이 섞여 있어
   const c=await ctx({srv:()=>({ok:true,rows:[r('가','150,000'),r('나',1e5),r('다','50000'),null,{id:'',c:'',t:'',name:'',b:'',f:''}]})}),p=await open(c);await login(p);
   assert.equal(await p.locator('details').count(),1);const t=await p.innerText('#hl');assert.match(t,/12월 29일/);assert.doesNotMatch(t,/NaN|Invalid/);
   assert.deepEqual((await state(p)).hist[0].rows.map(x=>[x.b,x.f]),[[1e5,15e4],[1e5,1e5],[1e5,5e4]]);
+});
+test('공유 기록: 사파리처럼 빈칸 있는 시각을 못 읽는 브라우저에서도 날짜가 맞다',async()=>{
+  const r=name=>({id:'g1',c:'2026-12-29 21:51',t:'2026-12-29 21:51',name,b:1e5,f:1e5});
+  const c=await ctx({srv:()=>({ok:true,rows:[r('가'),r('나'),r('다')]})});await c.addInitScript(()=>{const P=Date.parse;Date.parse=s=>/^\d{4}-\d\d-\d\d \d/.test(s)?NaN:P(s);});
+  const p=await open(c);await login(p);assert.match(await p.innerText('#hl'),/12월 29일/);const c0=(await state(p)).hist[0].c;assert.equal(await p.evaluate(c=>new Date(c).getHours(),c0),21);
 });
 test('공유 기록: 서버가 지우지 못한 게임은 되살리지 않고, 알린 뒤 다시 보낸다',async()=>{
   let db=rowsOf(game('g1',Date.now()-36e5,['가','나','다'])),works=false;
