@@ -412,8 +412,9 @@ function currentGame(){
 }
 
 /* ---------- 4. 알림과 창 ---------- */
-function toast(t){
-  const e=$('toast');e.textContent=storageFailed?'이 기기에 저장하지 못했어요':t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,4000);
+/* hint: 입력 안내. 기기에 저장하지 못하는 동안 다른 알림은 그 사실로 바꾸지만, 입력 안내는 그대로 보인다 */
+function toast(t,hint){
+  const e=$('toast');e.textContent=storageFailed&&!hint?'이 기기에 저장하지 못했어요':t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,4000);
   /* 저장 단추나 공유 기록 문구와 겹치면 둘 사이(지난 정산 기록 제목)로, 그 자리가 화면 밖이면 단추 위로 옮긴다 */
   e.style.marginBottom='';const [r,btn,st]=[e,$('save'),$('sync')].map(x=>x.getBoundingClientRect()),hit=x=>r.top<x.bottom&&r.bottom>x.top&&r.left<x.right&&r.right>x.left;
   if(hit(btn)||hit(st))e.style.marginBottom=r.bottom+8-(st.height&&st.top<r.bottom+76?st.top:btn.top)+'px';
@@ -529,9 +530,9 @@ $('tb').addEventListener('input',e=>{
   const t=e.target,k=t.id[0],p=player(t.id.slice(2));if(!p)return;
   const old=p[k]?String(p[k]/1000):'';let digits=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
   /* 「1.5」「15만」「−50」을 붙여 넣거나 말로 넣으면 숫자만 남아 다른 금액이 되므로, 앞의 값을 두고 알린다 */
-  if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원');if(digits!==old){digits=old;t.value=old;}}
+  if(/[^\d,\s]/.test(t.value)){toast('숫자만 넣어 주세요 · 단위는 천원',true);if(digits!==old){digits=old;t.value=old;}}
   let at=t.selectionStart<t.value.length?t.value.slice(0,t.selectionStart).replace(/\D/g,'').length:-1;
-  if(digits.length>6){digits=old;toast('여섯 자리까지 넣을 수 있어요 · 단위는 천원');} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
+  if(digits.length>6){digits=old;toast('여섯 자리까지 넣을 수 있어요 · 단위는 천원',true);} /* 여섯 자리를 넘으면 잘라 넣지 않고 앞의 값을 둔다 */
   t.value=digits?formatNumber(digits):'';t.classList.remove('bad');
   if(at>=0){let i=0;while(at&&i<t.value.length)if(t.value[i++]!==',')at--;t.setSelectionRange(i,i);} /* 가운데를 고칠 때 커서를 그 자리에 둔다 */
   p[k]=digits?String(Number(digits)*1000):'';
@@ -627,7 +628,7 @@ $('add').onclick=()=>{
 /* 누적은 이름으로 더하므로 같은 이름이 둘이면 두 사람의 돈이 섞인다. 고칠 때까지 명단을 열어 둔다 */
 function checkDuplicateNames(){
   const ns=state.players.map(nameOf),i=ns.findIndex((n,i)=>ns.indexOf(n)<i);if(i<0)return false;
-  if($('eds').hidden)openRoster();toast('같은 이름이 있어요 · '+ns[i]);$('n-'+state.players[i].id).focus();return true;
+  if($('eds').hidden)openRoster();toast('같은 이름이 있어요 · '+ns[i],true);$('n-'+state.players[i].id).focus();return true;
 }
 $('edone').onclick=()=>{
   if(checkDuplicateNames())return;

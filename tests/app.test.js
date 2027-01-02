@@ -235,6 +235,13 @@ test('금액: 소수, 만, 음수를 붙여 넣으면 다른 금액으로 바꾸
   for(const t of ['1.5','15만','-50','150원','.','-'])for(const old of ['120','']){await i.fill(old);await p.evaluate(()=>document.querySelector('#toast').hidden=true);await i.fill(t);assert.equal(await i.inputValue(),old,t);assert.match(await p.innerText('#toast'),/숫자만/);}
   await i.fill('150,000');assert.equal(await i.inputValue(),'150,000');await i.fill('');await i.pressSequentially('1a2');assert.equal(await i.inputValue(),'12');
 });
+test('기기에 저장하지 못하는 동안에도 입력 안내는 그대로, 저장했다는 알림은 실패로 보인다',async()=>{
+  const c=await ctx(),p=await open(c);await play(p);const i=p.locator('input[id^="f-"]').first(),msg=()=>p.innerText('#toast');
+  await p.evaluate(()=>{const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===localStorage)throw new DOMException('full','QuotaExceededError');return s.call(this,k,v);};});
+  await i.fill('130');assert.equal(await msg(),'이 기기에 저장하지 못했어요');
+  await i.fill('1.5');assert.match(await msg(),/^숫자만 넣어 주세요/);await i.fill('1234567');assert.match(await msg(),/^여섯 자리까지/);
+  await i.fill('150');await p.click('#save');assert.equal(await msg(),'이 기기에 저장하지 못했어요');
+});
 test('안드로이드 「뒤로」는 앱을 나가지 않고 열린 창만 닫는다',async()=>{
   /* 브라우저의 닫기 요청은 PC에서 Esc로도 온다. 앱의 Esc 처리를 막아 닫기 요청만 남긴다 */
   const c=await ctx(),p=await open(c),back=async()=>{await p.evaluate(()=>addEventListener('keydown',e=>e.stopImmediatePropagation(),{capture:true,once:true}));await p.keyboard.press('Escape');};
